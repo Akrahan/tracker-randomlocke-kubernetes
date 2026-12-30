@@ -206,3 +206,12 @@
 - **Pruebas:** Job completado en 5 s. Desde un pod temporal del clúster: 54 tests superados y 1 omitido (Redis, que dev no lleva); 20 peticiones repartidas 10 y 10. Al borrar una web, 20 de 20 peticiones respondidas y pod repuesto. Sin PostgreSQL, las dos webs en `0/1` a los 16 s, con 0 reinicios, y recuperadas 4 s después de que volviera. Con el selector del Service cambiado, pods sanos y conexión rechazada.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los manifiestos y la guía de estudio, desplegó y probó, a petición mía.
 - **Commit:** `feat: deploy web with two replicas, health probes and database job`
+
+### [Paso 2.5: MinIO y dibujos]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `k8s/minio.yaml`, `k8s/job-sprites.yaml`, `.env.dev.example`
+- **Comandos:** `docker build -t tracker-sprites:0.1.0 scripts/sprites`, `k3d image import tracker-sprites:0.1.0 -c dev`, `kubectl create secret generic credenciales-minio --from-env-file=<(grep ^MINIO_ .env.dev)`, `kubectl apply -f k8s/minio.yaml`, `kubectl apply -f k8s/job-sprites.yaml`
+- **Justificación:** los ficheros estáticos van a un almacén de objetos, como pide el enunciado, y no a la imagen de la web. Secret propio, que la web no recibe.
+- **Pruebas:** 2050 dibujos subidos en 93 s, sin errores. Sin contraseña: leer `200`, inexistente `404`, listar y borrar `403`. Se borró `minio-0` y, con el pod nuevo, los resultados fueron los mismos. Memoria: 204 MiB tras la subida, con un máximo de 512.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los manifiestos, desplegó y probó, a petición mía.
+- **Commit:** `feat: add MinIO object storage with sprite upload job`

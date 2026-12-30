@@ -2,7 +2,7 @@
 
 Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
 
-**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.4 (dev con PostgreSQL y la web).
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.5 (dev con PostgreSQL, la web y MinIO).
 
 1. [La idea en un minuto](#1-la-idea-en-un-minuto)
 2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
@@ -77,6 +77,9 @@ flowchart TB
       SD --> DB["pod db-0"]
       DB --- PVC[("PVC datos-db-0")]
       JOB["Job preparar-db<br/>(una vez)"] --> SD
+      MI["pod minio-0 :9000<br/>(Service minio)"] --- PM[("PVC datos-minio-0")]
+      JS["Job subir-sprites<br/>(una vez)"] --> MI
+      SM["Secret credenciales-minio"] -.-> MI & JS
       CM["ConfigMap web-config"] -.-> W1 & W2 & JOB & DB
       SEC["Secret credenciales-db"] -.-> W1 & W2 & JOB & DB
     end
@@ -85,7 +88,7 @@ flowchart TB
 
 Ahora mismo, desde el navegador `localhost:8080` da el 404 de Traefik: la web funciona, pero solo dentro del clúster. Falta la regla que la conecta con el exterior.
 
-**Orden de creación, y por qué:** clúster → namespaces → ConfigMap y Secret → PostgreSQL → Job → web. Cada pieza necesita la anterior. Si se aplicara todo a la vez, Kubernetes no fallaría del todo: reintentaría hasta que las piezas estuvieran.
+**Orden de creación, y por qué:** clúster → namespaces → ConfigMap y Secret → PostgreSQL → Job → web. MinIO y su Job van aparte: la web no los necesita para arrancar. Cada pieza necesita la anterior. Si se aplicara todo a la vez, Kubernetes no fallaría del todo: reintentaría hasta que las piezas estuvieran.
 
 ## 5. Cómo se lee un fichero de Kubernetes
 
@@ -231,6 +234,28 @@ La web usa unos 50 MiB; tiene 128 reservados y un máximo de 256.
 **La seguridad:** `runAsNonRoot` y `runAsUser: 10001` hacen que no se ejecute como administrador. `allowPrivilegeEscalation: false` impide que consiga más permisos después.
 
 **Deployment → ReplicaSet → pod.** El nombre `web-97c44d678-5tddj` lo cuenta: `web` es el Deployment, `97c44d678` el ReplicaSet y `5tddj` el pod. El ReplicaSet mantiene el número; el Deployment crea un ReplicaSet nuevo en cada versión, y así puede volver al anterior.
+
+### 6.8 `k8s/minio.yaml` y `k8s/job-sprites.yaml`: los dibujos
+
+MinIO guarda ficheros y los sirve por HTTP, con la misma API que Amazon S3. Contiene los 2050 dibujos, para que no vayan dentro de la imagen de la web.
+
+Es la misma estructura que PostgreSQL (Service, StatefulSet y PVC). Lo distinto:
+
+| Línea | Qué hace |
+|---|---|
+| `image: ...@sha256:...` | Fija la imagen por su **huella**: siempre es exactamente la misma. Una etiqueta puede cambiar de contenido |
+| `args: ["server", "/datos"]` | Argumentos del programa de la imagen. `args` cambia los argumentos; `command`, el programa |
+| `MINIO_BROWSER: "off"` | Sin consola web: menos cosas expuestas |
+| `fsGroup: 65532` | Da al grupo de MinIO acceso al disco, porque no se ejecuta como administrador |
+| Probes con `httpGet` | MinIO trae sus rutas de salud: `/minio/health/live` y `/minio/health/ready` |
+
+**El Job** crea el bucket `sprites`, permite leerlo sin contraseña y sube los dibujos. Mira cuáles hay ya y solo sube los que faltan: es **idempotente**, y por eso se puede repetir o reiniciar sin problema.
+
+**`secretKeyRef`:** el Secret llama a la clave `MINIO_ROOT_USER` y el script espera `MINIO_USUARIO`. Con `envFrom` los nombres no se pueden cambiar uno a uno; con `env` y `secretKeyRef`, sí.
+
+**Dos Secrets:** la web recibe el de PostgreSQL y no el de MinIO, porque no lo necesita (**mínimo privilegio**).
+
+**Comprobado, sin contraseña:** ver un dibujo, `200`; uno que no existe, `404`; listar o borrar, `403`. Tras borrar `minio-0`, los dibujos siguen ahí. Como PostgreSQL, tiene una sola réplica: es otro punto único de fallo, aunque sin él la web funciona, solo que sin dibujos.
 
 ## 7. La aplicación: qué partes usa Kubernetes
 

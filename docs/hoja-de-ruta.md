@@ -20,6 +20,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Secretos (30 dic.):** `Secret` creado desde `.env.dev` / `.env.pro`, fuera de Git. En el 3.4 lo hará `make`.
 - **PostgreSQL (30 dic.):** StatefulSet de 1 réplica con PVC y Service normal: con uno *headless*, el DNS devuelve unos segundos la IP del pod borrado.
 - **Web (30 dic.):** Deployment con las tres probes; tablas y catálogos con un Job. Hasta tener el registro (1.6), la imagen `tracker-web:0.1.0` se carga con `k3d image import`.
+- **MinIO (30 dic.):** imagen de Chainguard fijada por huella, con su propio Secret. Imagen del Job, `tracker-sprites:0.1.0`, cargada con `k3d image import`.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -87,7 +88,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - [x] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
 - [x] **2.3 PostgreSQL.** StatefulSet, Service, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
 - [x] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
-- [ ] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
+- [x] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
 - [ ] **2.6 Ingress.** `app.dev.localhost`, `/etc/hosts` y el camino completo de una petición.
 - [ ] **2.7 Romper cosas a propósito.** `ImagePullBackOff`, `CrashLoopBackOff`, `Pending`, `OOMKilled`, selector equivocado y readiness fallida: síntoma, comando y causa.
 
@@ -132,3 +133,5 @@ Se completa en cada fase.
 | PostgreSQL, solo accesible dentro del clúster | `k8s/postgres.yaml` → Service sin puerto publicado | `kubectl get svc`: tipo `ClusterIP`, sin IP externa |
 | Memoria de la web, y sin permisos de administrador | `k8s/web.yaml` → `limits` y `securityContext` | `kubectl describe deploy web`; `kubectl exec deploy/web -- id` |
 | Tráfico solo a webs listas | `k8s/web.yaml` → `readinessProbe` | Parar PostgreSQL: `0/1`, sin reinicios |
+| Memoria de MinIO | `k8s/minio.yaml` → `limits` | `kubectl top pod minio-0` |
+| Dibujos de solo lectura sin contraseña | `scripts/sprites/subir_sprites.py` → `POLITICA` | Listar o borrar sin credenciales: `403` |
