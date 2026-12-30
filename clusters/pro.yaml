@@ -1,0 +1,21 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: pro
+servers: 1
+agents: 2
+image: rancher/k3s:v1.35.5-k3s1
+kubeAPI:
+  hostIP: "127.0.0.1"
+  hostPort: "6551"
+ports:
+  - port: 127.0.0.1:8081:80
+    nodeFilters:
+      - loadbalancer
+options:
+  k3s:
+    extraArgs:
+      # Da un nodo por perdido a los 20 s sin noticias (por defecto, 50 s)
+      - arg: --kube-controller-manager-arg=node-monitor-grace-period=20s
+        nodeFilters:
+          - server:*
