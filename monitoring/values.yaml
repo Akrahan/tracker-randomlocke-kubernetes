@@ -1,0 +1,75 @@
+# kube-prometheus-stack recortado: Prometheus, Grafana y lo justo para vigilar la aplicación
+
+# Alertas y paneles de serie: fuera, solo los nuestros
+defaultRules:
+  create: false
+# Sin avisos por correo o chat: las alertas se ven en Prometheus y en Grafana
+alertmanager:
+  enabled: false
+
+# Componentes que no se vigilan
+nodeExporter:
+  enabled: false
+kubeApiServer:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+coreDns:
+  enabled: false
+
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # Acepta los ServiceMonitor y las alertas del chart de la aplicación
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 768Mi
+
+grafana:
+  admin:
+    existingSecret: credenciales-grafana
+    userKey: GRAFANA_USER
+    passwordKey: GRAFANA_PASSWORD
+  defaultDashboardsEnabled: false
+  # Sin los complementos que instala de serie: no se usan y gastan memoria
+  grafana.ini:
+    plugins:
+      preinstall_disabled: true
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+      check_for_plugin_updates: false
+  sidecar:
+    dashboards:
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 768Mi
