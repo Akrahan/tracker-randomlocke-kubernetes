@@ -107,3 +107,12 @@
 - **Pruebas:** `db` en estado `healthy` y consulta `select 1` correcta con contraseña por la red; Redis rechaza la conexión sin contraseña (`NOAUTH`) y responde `PONG` con ella.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); código explicado, revisión y comprobaciones.
 - **Commit:** irá en el del paso 1.1
+
+### [Subpaso 1.1.2: web en local]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `compose.yaml`
+- **Comandos:** `docker compose up -d --build`, `curl -i http://localhost:8000/status`
+- **Justificación:** el código se monta en el contenedor y Uvicorn se recarga al guardar, para no reconstruir la imagen en cada cambio. Solo la web publica puerto, y solo en `127.0.0.1`.
+- **Pruebas:** `/status` responde 200 con `db` y `cache` en `ok`; la portada carga (200) y `/species?q=pika` devuelve `Pikachu`, leído de la base de datos.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); código explicado, revisión y comprobaciones.
+- **Commit:** irá en el del paso 1.1
