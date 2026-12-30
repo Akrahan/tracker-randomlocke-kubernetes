@@ -19,6 +19,8 @@
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
 - **Monitorización**
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
+- **Seguridad y configuración**
+  - [ConfigMap y Secret](#configmap-y-secret)
 - **Desarrollo y automatización**
   - [Docker Compose para desarrollar](#docker-compose-para-desarrollar)
   - [Estructura de la aplicación](#estructura-de-la-aplicación)
@@ -257,6 +259,21 @@
 - **Pregunta de defensa:** ¿por qué no se pone el identificador de la partida como etiqueta?
 - **Dudas resueltas:**
   - *¿Tiene que estar todo en `main.py`?* No. Está repartido por temas (ver «Estructura de la aplicación»). Las métricas van en `app/metricas.py` y `main.py` solo las activa con `metricas.activar(app)`.
+
+## Seguridad y configuración
+
+### ConfigMap y Secret
+- **Qué es:** dos recursos que guardan pares clave-valor fuera de la imagen. El ConfigMap, configuración visible; el Secret, datos sensibles.
+- **Para qué se usa:** la misma imagen sirve para dev y pro: solo cambia la configuración que recibe.
+- **Qué no hace / con qué se confunde:**
+  - **Un Secret no está cifrado:** sus valores van en base64, que se deshace con un comando. Protege porque se le pueden poner permisos propios (RBAC) y no aparece en los manifiestos ni en `kubectl describe`.
+  - En etcd se guarda sin cifrar, salvo que se active el cifrado en reposo.
+  - Cambiarlos **no reinicia los pods**: las variables de entorno se leen al arrancar el contenedor. Hace falta `kubectl rollout restart`.
+  - Solo los pueden usar los pods de su mismo namespace.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/configmap.yaml` (`web-config`) y el Secret `credenciales-db`, creado desde `.env.dev`, que no se sube a Git. En Git va la plantilla `.env.dev.example`.
+- **Por qué así:** es sencillo y no deja contraseñas en el repositorio. Alternativas: Sealed Secrets (se sube cifrado) o External Secrets (se leen de un gestor externo), más propias de un equipo o de la nube. Subir el Secret en YAML no vale: base64 equivale a publicarlo.
+- **Detalle de YAML:** los valores de un ConfigMap son texto. `"false"` necesita comillas; sin ellas es un booleano y la API lo rechaza.
+- **Pregunta de defensa:** cambio la contraseña en el Secret y la web sigue usando la antigua. ¿Por qué?
 
 ## Desarrollo y automatización
 

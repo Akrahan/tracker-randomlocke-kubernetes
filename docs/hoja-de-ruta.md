@@ -17,6 +17,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Tests en el pipeline (30 dic.):** con el mismo `compose.yaml` que en local, en lugar de `services:` de GitHub Actions, para no mantener dos configuraciones.
 - **Orden (30 dic.):** GitHub no asigna máquinas a los workflows del repositorio. El workflow está subido (1.5), pendiente de verlo en verde. Se adelanta la fase 2, que es local; el 1.6 se hará cuando Actions funcione.
 - **Namespaces (30 dic.):** `tracker` y `monitoring` en cada clúster.
+- **Secretos (30 dic.):** `Secret` creado desde `.env.dev` / `.env.pro`, fuera de Git. En el 3.4 lo hará `make`.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -30,7 +31,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 | Tablas y dibujos | `Job` | Tarea que termina, una vez, no una por réplica | `initContainer` en la web | 2.4 / 2.5 |
 | Dibujos | Ingress `/sprites` → Service de MinIO | La ruta coincide con «bucket/clave»: no hay que reescribirla | Que los sirva la web | 2.5 |
 | Ingress controller | Traefik, el que trae k3s | Ya está instalado | Ingress-NGINX | 2.6 |
-| Secretos | `Secret` creado por `make` desde un fichero fuera de Git | Sencillo y nada en claro en el repositorio | Sealed Secrets, External Secrets | 2.2 |
 | Manifiestos | Primero YAML a mano; después, chart propio de Helm | Entender lo que genera la plantilla antes de usarla | Kustomize; solo YAML | 3.1 |
 | Monitorización | `kube-prometheus-stack` recortado | Lo recomienda el enunciado; trae Prometheus, Grafana y alertas | Montarla a mano, como en la P2 | 4.1 |
 | Registro de imágenes | Docker Hub | Es el ejemplo del enunciado | GHCR (`ghcr.io`) | 1.6 |
@@ -84,7 +84,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 ### Fase 2 · dev con YAML a mano (4 – 6 ene.)
 
 - [x] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
-- [ ] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
+- [x] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
 - [ ] **2.3 PostgreSQL.** StatefulSet, Service *headless*, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
 - [ ] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
 - [ ] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
@@ -127,3 +127,4 @@ Se completa en cada fase.
 |---|---|---|
 | Entradas al clúster, solo desde el propio PC | `clusters/dev.yaml` → `hostIP` y `127.0.0.1:8080` | `docker ps`: los dos puertos salen en `127.0.0.1` |
 | Aplicación y monitorización, separadas | `k8s/namespaces.yaml` | `kubectl get namespaces`; nada en `default` |
+| Contraseñas, fuera del repositorio | `.gitignore` → `.env.*`; solo se sube `.env.dev.example` | `kubectl describe secret`: se ve el tamaño, no el valor |

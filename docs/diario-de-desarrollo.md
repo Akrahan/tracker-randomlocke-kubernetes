@@ -179,3 +179,12 @@
 - **Pruebas:** nodo `Ready` (v1.35.5); `tracker` y `monitoring` en `Active`; `http://localhost:8080` responde el 404 de Traefik, como corresponde sin ningún Ingress. Los dos puertos publicados solo en `127.0.0.1`.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros y creó el clúster a petición mía.
 - **Commit:** `feat: add dev cluster definition and namespaces`
+
+### [Paso 2.2: ConfigMap y Secret]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `k8s/configmap.yaml`, `.env.dev.example` (y `.env.dev`, fuera de Git)
+- **Comandos:** `kubectl --context k3d-dev apply -f k8s/configmap.yaml`, `kubectl --context k3d-dev -n tracker create secret generic credenciales-db --from-env-file=.env.dev`, `kubectl describe`
+- **Justificación:** la configuración va fuera de la imagen, para usar la misma en dev y en pro. Lo visible, en un ConfigMap; las credenciales, en un Secret que no pasa por Git.
+- **Pruebas:** los dos recursos existen en `tracker`. `describe` muestra los valores del ConfigMap y solo el tamaño de los del Secret. Git ignora `.env.dev`.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros y los aplicó a petición mía, sin mostrar la contraseña.
+- **Commit:** `feat: add web ConfigMap and database Secret template`
