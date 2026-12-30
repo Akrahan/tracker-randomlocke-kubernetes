@@ -1,0 +1,122 @@
+# Hoja de ruta: Práctica 3 (Kubernetes y CI/CD)
+
+Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit (el historial debe mostrar el progreso). Entrega: 14 ene. 2027. Exposición y examen: 15 ene. 2027.
+
+## Decisiones tomadas
+
+- **Proyecto nuevo (30 dic.):** carpeta `Tracker_Randomlocke_P3`. Las prácticas 1 y 2 no se tocan.
+- **Aplicación de partida:** la de la Práctica 2.
+- **Repositorio (30 dic.):** `tracker-randomlocke-kubernetes`, público, a juego con el de la P2.
+- **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
+
+## Propuestas (se confirman en su paso)
+
+| Tema | Propuesta | Por qué | Alternativas | Paso |
+|---|---|---|---|---|
+| Dónde se ejecuta todo | WSL (Ubuntu), como la P2 | Ya están `make` y k3d; el Makefile y los scripts son de Bash | PowerShell | 0.2 |
+| Nodos por clúster | dev: 1 server. pro: 1 server + 2 agents | En pro se puede enseñar la caída de un nodo; dev ahorra memoria | Igual en ambos | 0.4 / 3.3 |
+| Puertos del PC | dev 8080, pro 8081 | Dos clústeres no pueden abrir el mismo; los de la P2 eran 8100 y 8200 | 80 en uno solo | 0.4 |
+| Namespaces | `tracker` (aplicación) y `monitoring` | Separa permisos, nombres y borrado; ninguno es `default` | Uno por servicio | 2.1 |
+| Salud | `/livez` (proceso vivo) y `/status` (listo) | `/status` da 503 si cae la base de datos: como *liveness* reiniciaría webs sanas | Un solo endpoint | 1.2 |
+| Web | `Deployment` | No guarda estado: cualquier réplica sirve | `StatefulSet` | 2.4 |
+| PostgreSQL y MinIO | `StatefulSet` de 1 réplica + PVC | Identidad y disco estables | `Deployment` + PVC | 2.3 |
+| Redis | `Deployment` de 1 réplica, solo en pro, sin disco | Es una caché: si se pierde, la web lee de PostgreSQL | `StatefulSet` | 3.3 |
+| Tablas y dibujos | `Job` | Tarea que termina, una vez, no una por réplica | `initContainer` en la web | 2.4 / 2.5 |
+| Dibujos | Ingress `/sprites` → Service de MinIO | La ruta coincide con «bucket/clave»: no hay que reescribirla | Que los sirva la web | 2.5 |
+| Ingress controller | Traefik, el que trae k3s | Ya está instalado | Ingress-NGINX | 2.6 |
+| Secretos | `Secret` creado por `make` desde un fichero fuera de Git | Sencillo y nada en claro en el repositorio | Sealed Secrets, External Secrets | 2.2 |
+| Manifiestos | Primero YAML a mano; después, chart propio de Helm | Entender lo que genera la plantilla antes de usarla | Kustomize; solo YAML | 3.1 |
+| Monitorización | `kube-prometheus-stack` recortado | Lo recomienda el enunciado; trae Prometheus, Grafana y alertas | Montarla a mano, como en la P2 | 4.1 |
+| Registro de imágenes | Docker Hub | Es el ejemplo del enunciado | GHCR (`ghcr.io`) | 1.6 |
+| Lint y formato | Ruff | Una sola herramienta para las dos cosas | flake8 + black | 1.5 |
+
+**Fuera del alcance:** Terraform (el enunciado no lo pide), ArgoCD (se estudia para el examen; el deploy pedido es simulado) y logs centralizados (la P3 solo pide métricas, dashboard y alerta).
+
+## Riesgos
+
+| Riesgo | Qué haremos |
+|---|---|
+| **Memoria:** el PC tiene 16 GB y WSL ve unos 7 GB, para dos clústeres con monitorización | Medir en el 0.4 y tras cada fase. Si no cabe: ampliar WSL (`.wslconfig`), recortar la monitorización de dev o reducir nodos. Contenedores de la P2 parados |
+| **Imagen de MinIO:** la de la P2 (Chainguard, fijada por huella) puede no poder descargarse ya | Comprobarlo en el 2.3; si sigue en el Docker local, `k3d image import` |
+| **Nombres `*.localhost`:** Windows y WSL tienen cada uno su fichero `hosts` | Añadir las líneas en los dos y probar con navegador y `curl` |
+| **Dudas sobre el enunciado** | Preguntar al profesor o revisar las grabaciones de clase (paso 0.1) |
+
+## Requisitos del enunciado y dónde se cumplen
+
+| Requisito | Paso |
+|---|---|
+| Un clúster k3d para dev y otro para pro, los dos a la vez | 0.4, 3.3 |
+| Namespaces propios, sin usar `default` | 2.1 |
+| Web y base de datos en ambos; Redis solo en pro | 2.3, 2.4, 3.3 |
+| MinIO para los estáticos | 2.5 |
+| Secretos con `Secret` | 2.2 |
+| Endpoint de salud y probes | 1.2, 2.4 |
+| Tests de salud, base de datos y Redis; en local y en el pipeline | 1.4, 1.5, 5.1 |
+| 2 réplicas en dev y 4 o más en pro | 2.4, 3.3 |
+| Puerto del LoadBalancer expuesto, un Ingress por entorno y `/etc/hosts` | 0.4, 2.6, 3.3 |
+| Métricas, dashboard y alerta | 1.3, 4.1 – 4.3 |
+| Pipeline: lint, tests, build y push, deploy simulado | 1.5, 1.6, 3.4 |
+| README, diagrama, Makefile, historial de commits | 5.1, 5.2 y durante toda la práctica |
+
+## Pasos
+
+### Fase 0 · Preparación (30 dic. – 1 ene.)
+
+- [x] **0.1 Repositorio.** Copiar lo necesario de la P2, `.gitignore`, `git init`, repositorio público y primer commit. Copiar los PDF a `docs/referencia/`. Opcional: transcribir las dos grabaciones de la carpeta `Kubernetes`.
+- [ ] **0.2 Herramientas.** Docker Desktop, `kubectl`, k3d y Helm en WSL; versiones y memoria disponible.
+- [ ] **0.3 Teoría: qué es un clúster.** Estado deseado y ciclo de control; API server, etcd, scheduler, controller-manager, kubelet y kube-proxy. Qué pasa desde `kubectl apply` hasta que arranca el pod.
+- [ ] **0.4 Clúster de prueba.** Crear uno con k3d, exponer su puerto y hacer los ejercicios del tema 10: Pod, Deployment, PDB y Service. Borrar un pod y vaciar un nodo. Medir memoria. Destruirlo.
+
+### Fase 1 · Aplicación y pipeline (2 y 3 ene.)
+
+- [ ] **1.1 Aplicación en local.** Ponerla en marcha con sus dependencias para poder desarrollar.
+- [ ] **1.2 Salud.** Separar `/livez` y `/status`.
+- [ ] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos.
+- [ ] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
+- [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis como servicios. Comprobar que falla si un test falla.
+- [ ] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.
+
+### Fase 2 · dev con YAML a mano (4 – 6 ene.)
+
+- [ ] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
+- [ ] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
+- [ ] **2.3 PostgreSQL.** StatefulSet, Service *headless*, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
+- [ ] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
+- [ ] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
+- [ ] **2.6 Ingress.** `app.dev.localhost`, `/etc/hosts` y el camino completo de una petición.
+- [ ] **2.7 Romper cosas a propósito.** `ImagePullBackOff`, `CrashLoopBackOff`, `Pending`, `OOMKilled`, selector equivocado y readiness fallida: síntoma, comando y causa.
+
+### Fase 3 · Helm y pro (7 y 8 ene.)
+
+- [ ] **3.1 Chart propio.** Pasar los manifiestos a plantillas con `values-dev.yaml`; comparar el resultado con el YAML a mano.
+- [ ] **3.2 Actualizar y volver atrás.** RollingUpdate, `maxSurge`, `maxUnavailable`, `helm upgrade` y `rollback` sin cortes.
+- [ ] **3.3 Clúster de pro.** `values-pro.yaml`: 4 réplicas, Redis, reparto entre nodos y PDB. dev y pro a la vez.
+- [ ] **3.4 Makefile y deploy simulado.** Un comando por operación; el pipeline imprime las instrucciones con la etiqueta de la imagen.
+- [ ] **3.5 Alta disponibilidad.** Caída de un pod, de un nodo y de Redis con peticiones en marcha. HPA: teoría y, si da tiempo, práctica.
+
+### Fase 4 · Monitorización (9 y 10 ene.)
+
+- [ ] **4.1 Prometheus y Grafana con Helm.** Operator y CRD; recortar lo que no haga falta.
+- [ ] **4.2 Métricas de la app y dashboard.** `ServiceMonitor`; CPU, memoria, peticiones y errores, con el dashboard guardado como código.
+- [ ] **4.3 Alerta.** Réplicas listas por debajo de lo esperado. Provocarla y ver cómo se resuelve.
+
+### Fase 5 · Entrega y defensa (11 – 14 ene.)
+
+- [ ] **5.1 Pruebas completas.** Tests contra los dos entornos con un comando, guardando las salidas.
+- [ ] **5.2 README y diagrama.** Probarlo desde cero, siguiendo solo sus pasos.
+- [ ] **5.3 Repaso de teoría.** Lo que no aparece en la práctica: DaemonSet, CronJob, VPA, RBAC, NetworkPolicy, GKE/EKS/AKS, Rancher, kubeadm, GitOps, ArgoCD y FluxCD.
+- [ ] **5.4 Demo, guía de defensa y simulacro de examen.**
+- [ ] **5.5 Entrega.** Revisar que no haya secretos, comprimir y subir al campus.
+
+## Hábitos de trabajo
+
+- **Predecir antes de ejecutar:** antes de cada `apply`, `upgrade` o borrado, digo qué espero que pase y después lo comparo. En la defensa de la P2 lo pedían con `terraform plan`.
+- **Commits pequeños:** uno por recurso o cambio coherente.
+- **Comprobar el contexto:** antes de cambiar nada, `kubectl config current-context`.
+
+## Mapa de límites para la exposición
+
+Se completa en cada fase.
+
+| Qué se limita o separa | Dónde (fichero → buscar) | Cómo se demuestra |
+|---|---|---|
