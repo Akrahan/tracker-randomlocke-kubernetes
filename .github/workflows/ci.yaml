@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - run: docker compose run --rm lint
+
+  tests:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: cp .env.example .env
+      - name: Arrancar la web, PostgreSQL y Redis
+        run: docker compose up -d --build web cache
+      - name: Esperar a que la web esté lista
+        run: curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/status
+      - name: Pasar los tests
+        run: docker compose run --rm tests
+      - name: Ver los registros si algo falla
+        if: failure()
+        run: docker compose logs --tail 50
