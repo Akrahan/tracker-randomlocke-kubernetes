@@ -15,6 +15,8 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Código de la web (30 dic.):** `main.py` se reparte en módulos (`config`, `basedatos`, `cache`, `carga_inicial`, `metricas` y `rutas/`), sin cambiar su comportamiento.
 - **Lint (30 dic.):** Ruff 0.17.8, solo comprobación, sin formateador.
 - **Tests en el pipeline (30 dic.):** con el mismo `compose.yaml` que en local, en lugar de `services:` de GitHub Actions, para no mantener dos configuraciones.
+- **Orden (30 dic.):** GitHub no asigna máquinas a los workflows del repositorio. El workflow está subido (1.5), pendiente de verlo en verde. Se adelanta la fase 2, que es local; el 1.6 se hará cuando Actions funcione.
+- **Namespaces (30 dic.):** `tracker` y `monitoring` en cada clúster.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -22,7 +24,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 | Tema | Propuesta | Por qué | Alternativas | Paso |
 |---|---|---|---|---|
 | Puertos del PC | dev 8080, pro 8081 | Dos clústeres no pueden abrir el mismo; los de la P2 eran 8100 y 8200 | 80 en uno solo | 0.4 |
-| Namespaces | `tracker` (aplicación) y `monitoring` | Separa permisos, nombres y borrado; ninguno es `default` | Uno por servicio | 2.1 |
 | Web | `Deployment` | No guarda estado: cualquier réplica sirve | `StatefulSet` | 2.4 |
 | PostgreSQL y MinIO | `StatefulSet` de 1 réplica + PVC | Identidad y disco estables | `Deployment` + PVC | 2.3 |
 | Redis | `Deployment` de 1 réplica, solo en pro, sin disco | Es una caché: si se pierde, la web lee de PostgreSQL | `StatefulSet` | 3.3 |
@@ -82,7 +83,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 ### Fase 2 · dev con YAML a mano (4 – 6 ene.)
 
-- [ ] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
+- [x] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
 - [ ] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
 - [ ] **2.3 PostgreSQL.** StatefulSet, Service *headless*, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
 - [ ] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
@@ -124,3 +125,5 @@ Se completa en cada fase.
 
 | Qué se limita o separa | Dónde (fichero → buscar) | Cómo se demuestra |
 |---|---|---|
+| Entradas al clúster, solo desde el propio PC | `clusters/dev.yaml` → `hostIP` y `127.0.0.1:8080` | `docker ps`: los dos puertos salen en `127.0.0.1` |
+| Aplicación y monitorización, separadas | `k8s/namespaces.yaml` | `kubectl get namespaces`; nada en `default` |

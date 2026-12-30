@@ -170,3 +170,12 @@
 - **Pruebas:** el lint encontró 2 avisos (orden de un `import` y una variable sin usar). Corregidos: `All checks passed!` y 55 tests superados.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); configuró Ruff y corrigió los avisos a petición mía.
 - **Commit:** `chore: add Ruff linter and fix its findings`
+
+### [Paso 2.1: clúster de dev y namespaces]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `clusters/dev.yaml`, `k8s/namespaces.yaml`
+- **Comandos:** `k3d cluster create --config clusters/dev.yaml`, `kubectl --context k3d-dev apply -f k8s/namespaces.yaml`, `kubectl --context k3d-dev get nodes,namespaces`
+- **Justificación:** clúster descrito en un fichero, con versión de Kubernetes fijada, para que sea reproducible. Un nodo en dev por memoria. API y entrada web solo en `127.0.0.1`.
+- **Pruebas:** nodo `Ready` (v1.35.5); `tracker` y `monitoring` en `Active`; `http://localhost:8080` responde el 404 de Traefik, como corresponde sin ningún Ingress. Los dos puertos publicados solo en `127.0.0.1`.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros y creó el clúster a petición mía.
+- **Commit:** `feat: add dev cluster definition and namespaces`

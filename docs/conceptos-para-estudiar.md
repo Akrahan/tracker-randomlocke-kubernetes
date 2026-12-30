@@ -11,6 +11,7 @@
   - [Recursos de Kubernetes: para qué sirve cada uno](#recursos-de-kubernetes-para-qué-sirve-cada-uno)
   - [De `kubectl apply` al pod en marcha](#de-kubectl-apply-al-pod-en-marcha)
   - [Leer `kubectl describe pod`](#leer-kubectl-describe-pod)
+  - [Namespaces](#namespaces)
 - **Alta disponibilidad**
   - [Vivo y listo: liveness y readiness](#vivo-y-listo-liveness-y-readiness)
 - **Red**
@@ -174,6 +175,18 @@
 | **CRD** | Añadir tipos de recurso nuevos a la API |
 
 - **Pregunta de defensa:** creo un Ingress en un clúster sin Ingress controller. ¿Qué pasa?
+
+### Namespaces
+- **Qué es:** divisiones con nombre dentro de un clúster. Dos recursos pueden llamarse igual si están en namespaces distintos.
+- **Para qué se usa:** separar aplicaciones, y poder dar permisos, poner cuotas o borrar por grupos.
+- **Qué no hace / con qué se confunde:**
+  - **No aísla la red:** un pod puede hablar con los de otro namespace, salvo que una NetworkPolicy lo impida.
+  - No es otro clúster ni reserva nodos o memoria por sí solo.
+  - Algunos recursos no pertenecen a ninguno: nodos, PersistentVolumes y los propios namespaces.
+  - Borrar un namespace borra **todo** lo que contiene.
+- **Dónde y cómo se usa en mi proyecto:** `tracker` para la aplicación y `monitoring` para Prometheus y Grafana, en los dos clústeres. Otro Service se alcanza con `<service>.<namespace>`, por ejemplo `web.tracker`.
+- **Por qué así:** el enunciado pide no usar `default`. dev y pro se separan con dos **clústeres**, no con namespaces: así un fallo o una prueba en dev no afecta a pro.
+- **Pregunta de defensa:** ¿qué diferencia hay entre separar dev y pro con namespaces o con clústeres?
 
 ## Alta disponibilidad
 
