@@ -7,13 +7,14 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Proyecto nuevo (30 dic.):** carpeta `Tracker_Randomlocke_P3`. Las prácticas 1 y 2 no se tocan.
 - **Aplicación de partida:** la de la Práctica 2.
 - **Repositorio (30 dic.):** `tracker-randomlocke-kubernetes`, público, a juego con el de la P2.
+- **Entorno (30 dic.):** WSL (Ubuntu), como la P2: ya estaban `make` y k3d, y el Makefile y los scripts son de Bash. `kubectl` es el de Docker Desktop.
+- **Helm 4 (30 dic.):** v4.3.3. Alternativa si el chart de monitorización diera problemas: Helm 3.22.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
 
 | Tema | Propuesta | Por qué | Alternativas | Paso |
 |---|---|---|---|---|
-| Dónde se ejecuta todo | WSL (Ubuntu), como la P2 | Ya están `make` y k3d; el Makefile y los scripts son de Bash | PowerShell | 0.2 |
 | Nodos por clúster | dev: 1 server. pro: 1 server + 2 agents | En pro se puede enseñar la caída de un nodo; dev ahorra memoria | Igual en ambos | 0.4 / 3.3 |
 | Puertos del PC | dev 8080, pro 8081 | Dos clústeres no pueden abrir el mismo; los de la P2 eran 8100 y 8200 | 80 en uno solo | 0.4 |
 | Namespaces | `tracker` (aplicación) y `monitoring` | Separa permisos, nombres y borrado; ninguno es `default` | Uno por servicio | 2.1 |
@@ -63,7 +64,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 ### Fase 0 · Preparación (30 dic. – 1 ene.)
 
 - [x] **0.1 Repositorio.** Copiar lo necesario de la P2, `.gitignore`, `git init`, repositorio público y primer commit. Copiar los PDF a `docs/referencia/`. Opcional: transcribir las dos grabaciones de la carpeta `Kubernetes`.
-- [ ] **0.2 Herramientas.** Docker Desktop, `kubectl`, k3d y Helm en WSL; versiones y memoria disponible.
+- [x] **0.2 Herramientas.** Docker Desktop, `kubectl`, k3d y Helm en WSL; versiones y memoria disponible.
 - [ ] **0.3 Teoría: qué es un clúster.** Estado deseado y ciclo de control; API server, etcd, scheduler, controller-manager, kubelet y kube-proxy. Qué pasa desde `kubectl apply` hasta que arranca el pod.
 - [ ] **0.4 Clúster de prueba.** Crear uno con k3d, exponer su puerto y hacer los ejercicios del tema 10: Pod, Deployment, PDB y Service. Borrar un pod y vaciar un nodo. Medir memoria. Destruirlo.
 
