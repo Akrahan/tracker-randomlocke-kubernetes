@@ -188,3 +188,12 @@
 - **Pruebas:** los dos recursos existen en `tracker`. `describe` muestra los valores del ConfigMap y solo el tamaño de los del Secret. Git ignora `.env.dev`.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros y los aplicó a petición mía, sin mostrar la contraseña.
 - **Commit:** `feat: add web ConfigMap and database Secret template`
+
+### [Paso 2.3: PostgreSQL con almacenamiento persistente]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `k8s/postgres.yaml`
+- **Comandos:** `kubectl --context k3d-dev apply -f k8s/postgres.yaml`, `kubectl -n tracker rollout status sts/db`, `kubectl -n tracker delete pod db-0`
+- **Justificación:** StatefulSet para que el pod conserve nombre y disco. Una réplica, porque no hay replicación de datos: es un punto único de fallo asumido. Solo accesible dentro del clúster.
+- **Pruebas:** `db-0` listo y PVC `datos-db-0` en `Bound`. Se guardó un dato en una tabla de prueba y se borró el pod: volvió con el mismo nombre, otra IP (10.42.0.18 → 10.42.0.19) y el dato intacto. Tabla de prueba eliminada.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el manifiesto, lo desplegó y lo probó a petición mía.
+- **Commit:** `feat: add PostgreSQL StatefulSet with persistent storage`

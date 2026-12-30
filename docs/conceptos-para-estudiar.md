@@ -17,6 +17,9 @@
 - **Red**
   - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
+- **Almacenamiento**
+  - [StatefulSet](#statefulset)
+  - [Volúmenes: PVC, PV y StorageClass](#volúmenes-pvc-pv-y-storageclass)
 - **Monitorización**
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
 - **Seguridad y configuración**
@@ -240,6 +243,54 @@
 - **Dónde y cómo se usa en mi proyecto:** k3s lo instala de serie con Helm, como pod en el namespace `kube-system`. Recorrido: PC → `serverlb` → nodo → Traefik → pod de la web. Hará el papel que tenía Nginx en la Práctica 2.
 - **Por qué así:** ya viene instalado. Alternativa: otro controlador, desactivando Traefik al crear el clúster.
 - **Pregunta de defensa:** el pod de Traefik está caído, pero los de la web están sanos. ¿Qué ve el usuario? ¿Funcionaría un `port-forward`?
+
+## Almacenamiento
+
+### StatefulSet
+- **Qué es:** un controlador de pods con identidad estable: nombre fijo (`db-0`, `db-1`...) y un disco propio para cada uno.
+- **Para qué se usa:** aplicaciones que guardan datos, como PostgreSQL o MinIO.
+
+| | Deployment | StatefulSet |
+|---|---|---|
+| Nombre del pod | Aleatorio, cambia al reponerlo | Fijo: `db-0` vuelve a ser `db-0` |
+| Disco | Compartido o ninguno | Uno por pod, con `volumeClaimTemplates` |
+| Arranque y parada | A la vez | En orden (0, 1, 2...) |
+
+- **Qué no hace / con qué se confunde:**
+  - **No replica los datos.** Con `replicas: 2` habría dos PostgreSQL independientes y con datos distintos. La replicación la hace la propia base de datos o un *operator*.
+  - No conserva la IP: el pod repuesto tiene otra. Lo estable es el nombre.
+  - No es una copia de seguridad.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/postgres.yaml`, StatefulSet `db` de 1 réplica.
+- **Por qué así:** 1 réplica porque no hay replicación configurada: PostgreSQL es un punto único de fallo, asumido. La web se conecta a través de un Service normal (ClusterIP), cuya IP no cambia. Con uno *headless* (`clusterIP: None`), el DNS da directamente la IP del pod y, al reponerlo, se sigue recibiendo la antigua unos segundos.
+- **Cuándo hace falta un Service *headless*:** cuando hay que hablar con una réplica concreta (`db-0.db`), por ejemplo la principal de una base de datos replicada.
+- **Pregunta de defensa:** ¿qué pasaría si subo PostgreSQL a 3 réplicas?
+
+### Volúmenes: PVC, PV y StorageClass
+- **Qué es:** el almacenamiento que sobrevive al pod.
+
+| Pieza | Papel |
+|---|---|
+| **PVC** (PersistentVolumeClaim) | La petición: «quiero 1 GiB» |
+| **PV** (PersistentVolume) | El disco concreto que la cumple |
+| **StorageClass** | Quién crea el disco y cómo. En k3s, `local-path` |
+
+- **Para qué se usa:** lo que se escribe en el contenedor se pierde al borrar el pod; lo que está en un PVC, no.
+- **Qué no hace / con qué se confunde:**
+  - `ReadWriteOnce` limita a un **nodo**, no a un pod.
+  - `local-path` guarda los datos en el disco de un nodo: si se pierde el nodo, se pierden. En la nube sería un disco de red.
+  - `local-path` no hace cumplir el tamaño pedido.
+- **Qué se conserva y qué no:**
+
+| Acción | ¿Y los datos? |
+|---|---|
+| Borrar el pod | Se conservan |
+| Borrar el StatefulSet | Se conservan: el PVC no se borra con él |
+| Borrar el PVC | **Se pierden** (`reclaimPolicy: Delete`) |
+| Borrar el namespace o el clúster | **Se pierden** |
+
+- **Dónde y cómo se usa en mi proyecto:** `volumeClaimTemplates` de `k8s/postgres.yaml` crea el PVC `datos-db-0`.
+- **Por qué así:** el disco se crea solo al pedirlo (aprovisionamiento dinámico), sin definir PV a mano.
+- **Pregunta de defensa:** un PVC se queda en `Pending`. ¿Qué mirarías?
 
 ## Monitorización
 

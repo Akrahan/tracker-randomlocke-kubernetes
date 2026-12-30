@@ -18,6 +18,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Orden (30 dic.):** GitHub no asigna máquinas a los workflows del repositorio. El workflow está subido (1.5), pendiente de verlo en verde. Se adelanta la fase 2, que es local; el 1.6 se hará cuando Actions funcione.
 - **Namespaces (30 dic.):** `tracker` y `monitoring` en cada clúster.
 - **Secretos (30 dic.):** `Secret` creado desde `.env.dev` / `.env.pro`, fuera de Git. En el 3.4 lo hará `make`.
+- **PostgreSQL (30 dic.):** StatefulSet de 1 réplica con PVC y Service normal: con uno *headless*, el DNS devuelve unos segundos la IP del pod borrado.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -85,7 +86,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 - [x] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
 - [x] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
-- [ ] **2.3 PostgreSQL.** StatefulSet, Service *headless*, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
+- [x] **2.3 PostgreSQL.** StatefulSet, Service, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
 - [ ] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
 - [ ] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
 - [ ] **2.6 Ingress.** `app.dev.localhost`, `/etc/hosts` y el camino completo de una petición.
@@ -128,3 +129,5 @@ Se completa en cada fase.
 | Entradas al clúster, solo desde el propio PC | `clusters/dev.yaml` → `hostIP` y `127.0.0.1:8080` | `docker ps`: los dos puertos salen en `127.0.0.1` |
 | Aplicación y monitorización, separadas | `k8s/namespaces.yaml` | `kubectl get namespaces`; nada en `default` |
 | Contraseñas, fuera del repositorio | `.gitignore` → `.env.*`; solo se sube `.env.dev.example` | `kubectl describe secret`: se ve el tamaño, no el valor |
+| Memoria de PostgreSQL | `k8s/postgres.yaml` → `limits` | `kubectl describe pod db-0` |
+| PostgreSQL, solo accesible dentro del clúster | `k8s/postgres.yaml` → Service sin puerto publicado | `kubectl get svc`: tipo `ClusterIP`, sin IP externa |
