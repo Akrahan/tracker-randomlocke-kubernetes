@@ -1,0 +1,7 @@
+dominio: app.dev.localhost
+
+web:
+  replicas: 2
+
+redis:
+  enabled: false

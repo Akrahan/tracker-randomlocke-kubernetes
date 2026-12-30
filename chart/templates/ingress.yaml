@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tracker
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ .Values.dominio }}
+      http:
+        paths:
+          - path: /sprites
+            pathType: Prefix
+            backend:
+              service:
+                name: minio
+                port:
+                  number: 9000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: subir-sprites
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app: subir-sprites
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: subir-sprites
+          image: "{{ .Values.sprites.image }}:{{ .Values.sprites.tag }}"
+          env:
+            - name: MINIO_ENDPOINT
+              value: http://minio:9000
+            - name: MINIO_USUARIO
+              valueFrom:
+                secretKeyRef:
+                  name: credenciales-minio
+                  key: MINIO_ROOT_USER
+            - name: MINIO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: credenciales-minio
+                  key: MINIO_ROOT_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

@@ -1,0 +1,35 @@
+# Valores comunes. Lo que cambia en cada entorno está en values-dev.yaml y values-pro.yaml
+web:
+  image: tracker-web
+  tag: 0.1.0
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+sprites:
+  image: tracker-sprites
+  tag: 0.1.0
+
+postgres:
+  image: postgres:16
+  disco: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+minio:
+  # Fijada por huella: siempre es exactamente la misma imagen
+  image: cgr.dev/chainguard/minio@sha256:f2e56aceb4d38ad9b05c901270946e2353b19f86ba4396f25cf75b15b455b38c
+  disco: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
