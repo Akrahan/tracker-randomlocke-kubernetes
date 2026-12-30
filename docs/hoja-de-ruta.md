@@ -26,6 +26,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Helm (30 dic.):** chart propio en `chart/`, que sustituye a los YAML de `k8s/` (siguen en el historial). Los Secrets y los namespaces, fuera del chart. Los Jobs son *hooks*.
 - **pro (30 dic.):** 4 webs, Redis y PDB. Traefik y CoreDNS en los 3 nodos: con una sola copia, la caída de su nodo tiraba toda la web. PostgreSQL y MinIO, fijados al server. El HPA se queda en teoría.
 - **Monitorización (30 dic.):** `kube-prometheus-stack` 96.14.0 recortado, en los dos entornos. Sin Alertmanager ni disco. Grafana, solo por `port-forward`.
+- **Memoria del PC (30 dic.):** `.wslconfig` con `memory=8GB` y `autoMemoryReclaim=gradual`. Se enciende solo el entorno que se use; los dos, para las pruebas conjuntas y la demo.
 - **Modo de trabajo:** hasta el 2.5, tutor. Desde el 2.6, Claude escribe y prueba por bloques y yo hago los commits; el estudio se hace al final, con las guías.
 
 ## Propuestas (se confirman en su paso)
@@ -85,7 +86,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - [x] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos. Reparto de `main.py` en módulos.
 - [x] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
 - [x] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis. Comprobar que falla si un test falla.
-- [ ] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.
+- [x] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.
 
 ### Fase 2 · dev con YAML a mano (4 – 6 ene.)
 
