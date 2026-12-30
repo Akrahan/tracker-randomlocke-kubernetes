@@ -25,6 +25,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Registro (30 dic.):** `ghcr.io`, que no necesita guardar un token.
 - **Helm (30 dic.):** chart propio en `chart/`, que sustituye a los YAML de `k8s/` (siguen en el historial). Los Secrets y los namespaces, fuera del chart. Los Jobs son *hooks*.
 - **pro (30 dic.):** 4 webs, Redis y PDB. Traefik y CoreDNS en los 3 nodos: con una sola copia, la caída de su nodo tiraba toda la web. PostgreSQL y MinIO, fijados al server. El HPA se queda en teoría.
+- **Monitorización (30 dic.):** `kube-prometheus-stack` 96.14.0 recortado, en los dos entornos. Sin Alertmanager ni disco. Grafana, solo por `port-forward`.
 - **Modo de trabajo:** hasta el 2.5, tutor. Desde el 2.6, Claude escribe y prueba por bloques y yo hago los commits; el estudio se hace al final, con las guías.
 
 ## Propuestas (se confirman en su paso)
@@ -106,9 +107,9 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 ### Fase 4 · Monitorización (9 y 10 ene.)
 
-- [ ] **4.1 Prometheus y Grafana con Helm.** Operator y CRD; recortar lo que no haga falta.
-- [ ] **4.2 Métricas de la app y dashboard.** `ServiceMonitor`; CPU, memoria, peticiones y errores, con el dashboard guardado como código.
-- [ ] **4.3 Alerta.** Réplicas listas por debajo de lo esperado. Provocarla y ver cómo se resuelve.
+- [x] **4.1 Prometheus y Grafana con Helm.** Operator y CRD; recortar lo que no haga falta.
+- [x] **4.2 Métricas de la app y dashboard.** `ServiceMonitor`; CPU, memoria, peticiones y errores, con el dashboard guardado como código.
+- [x] **4.3 Alerta.** Réplicas listas por debajo de lo esperado. Provocarla y ver cómo se resuelve.
 
 ### Fase 5 · Entrega y defensa (11 – 14 ene.)
 
@@ -143,3 +144,5 @@ Se completa en cada fase.
 | Webs retiradas a la vez en un mantenimiento | `chart/templates/pdb.yaml` → `maxUnavailable` | `kubectl drain` de un agent: espera a la sustituta |
 | Tiempo hasta dar un nodo por perdido y sustituir sus webs | `clusters/pro.yaml` → `grace-period`; `web.yaml` → `tolerationSeconds` | `docker kill k3d-pro-agent-0`: en 1 minuto, 4 webs otra vez |
 | Redis, solo en pro | `chart/values-pro.yaml` → `redis.enabled` | `kubectl get pods` en los dos entornos |
+| Memoria de Prometheus y Grafana | `monitoring/values.yaml` → `limits` | `kubectl -n monitoring top pod` |
+| Grafana, solo desde el propio PC y con contraseña | `monitoring/values.yaml` → `existingSecret`; sin Ingress | Sin contraseña: `401` |

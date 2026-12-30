@@ -244,3 +244,13 @@
 - **Tropiezo:** en el primer apagón cayó todo, porque Traefik y CoreDNS tenían una sola copia y estaban en ese nodo.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros, desplegó, provocó los fallos y corrigió la configuración, a petición mía.
 - **Commit:** `feat: add pro cluster with three nodes`, `feat: add pro values with Redis, four replicas and disruption budget` y `feat: run Traefik on every pro node to survive node failures`
+
+### [Pasos 4.1 a 4.3: monitorización, panel y alertas]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `monitoring/values.yaml`, `chart/templates/monitorizacion.yaml`, `chart/dashboards/tracker.json`, `chart/templates/web.yaml` (nombre del puerto y etiqueta del Service)
+- **Comandos:** `helm repo add prometheus-community https://prometheus-community.github.io/helm-charts`, `helm upgrade --install monitoring prometheus-community/kube-prometheus-stack --version 96.14.0 -n monitoring -f monitoring/values.yaml --wait`
+- **Justificación:** el chart que recomienda el enunciado, recortado por la memoria del PC. El panel y las alertas son código y se despliegan con la aplicación.
+- **Pruebas:** las 10 gráficas del panel devuelven datos en dev y en pro; todos los objetivos, en `up`. Al apagar PostgreSQL en dev, `WebCaida` en `firing` a los 85 s y `FaltanReplicas` a los 127; al volver, ninguna en menos de 48 s. Grafana sin contraseña, `401`.
+- **Tropiezo:** con 384 MiB, Grafana se reiniciaba sin parar y cargaba todo el equipo. Se subió a 768 MiB y se quitaron los complementos de serie.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los valores, el panel y las alertas, los desplegó y los probó, a petición mía.
+- **Commit:** `feat: add Prometheus and Grafana with trimmed values`, `feat: add application dashboard and replica alerts` y `docs: document monitoring and memory limits`

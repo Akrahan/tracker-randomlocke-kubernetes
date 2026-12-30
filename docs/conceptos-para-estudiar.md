@@ -34,6 +34,8 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
   - [MinIO: almacenamiento de objetos](#minio-almacenamiento-de-objetos)
 - **Monitorización**
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
+  - [Prometheus, Grafana y el operator](#prometheus-grafana-y-el-operator)
+  - [Alertas](#alertas)
 - **Seguridad y configuración**
   - [ConfigMap y Secret](#configmap-y-secret)
 - **Desarrollo y automatización**
@@ -228,6 +230,8 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
 - **Dónde y cómo se usa en mi proyecto:** la web usa unos 50 MiB, con 128 reservados y 256 de máximo; PostgreSQL, unos 20 MiB sin carga, con los mismos valores.
 - **Por qué así:** sin límite de CPU, para que pueda usar la que sobra; con límite de memoria, para que una fuga no afecte al resto.
 - **Pregunta de defensa:** un pod está en `Pending` por falta de memoria, pero el nodo usa solo el 30 %. ¿Cómo es posible?
+- **Dudas resueltas:**
+  - *El PC se queda sin memoria con los dos clústeres. ¿Cómo se arregla?* Lo que más ahorra es parar el entorno que no se usa: `k3d cluster stop pro` libera su memoria y conserva los datos; `k3d cluster start pro` lo recupera. Además, Linux guarda en memoria los ficheros que lee y WSL no la devuelve a Windows por sí solo: con `autoMemoryReclaim=gradual` en `.wslconfig`, sí. Bajar mucho los `limits` no es la solución: a Grafana, con 384 MiB, no le cabía lo que necesitaba y se reiniciaba sin parar.
 
 ### Helm: chart, valores y releases
 - **Qué es:** un **chart** es un paquete de plantillas; los **valores** las rellenan; una **release** es una instalación con nombre, y cada cambio crea una **revisión**.
@@ -420,6 +424,22 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 - **Pregunta de defensa:** ¿por qué no se pone el identificador de la partida como etiqueta?
 - **Dudas resueltas:**
   - *¿Tiene que estar todo en `main.py`?* No. Está repartido por temas (ver «Estructura de la aplicación»). Las métricas van en `app/metricas.py` y `main.py` solo las activa con `metricas.activar(app)`.
+
+### Prometheus, Grafana y el operator
+- **Qué es:** Prometheus recoge y guarda métricas; Grafana las muestra. El **operator** es un programa que configura Prometheus a partir de recursos de Kubernetes propios (**CRD**), como `ServiceMonitor`.
+- **Para qué se usa:** saber cómo se comporta la aplicación sin entrar en cada pod.
+- **Qué no hace / con qué se confunde:** Prometheus **va a buscar** las métricas (*pull*); las webs no se las envían. No guarda registros de texto (*logs*): para eso está Loki. `metrics-server` es otra cosa: solo da el consumo actual a `kubectl top` y al HPA, sin histórico.
+- **Dónde y cómo se usa en mi proyecto:** `monitoring/values.yaml` y `chart/templates/monitorizacion.yaml`, en el namespace `monitoring` de cada clúster.
+- **Por qué así:** el enunciado recomienda Helm, y este chart trae todo integrado. Se apaga lo que no se usa por la memoria del PC.
+- **Pregunta de defensa:** añado una web nueva y Prometheus no la ve. ¿Qué dos sitios revisarías?
+
+### Alertas
+- **Qué es:** una consulta que Prometheus repite cada 15 s; si se cumple durante el tiempo de `for`, la alerta se activa.
+- **Para qué se usa:** enterarse de un problema sin mirar el panel.
+- **Qué no hace / con qué se confunde:** Prometheus decide **cuándo** hay alerta; **Alertmanager** la envía (correo, chat) y agrupa las repetidas. Una alerta no arregla nada. Y no sustituye a las probes: ellas actúan solas, la alerta avisa a una persona.
+- **Dónde y cómo se usa en mi proyecto:** `FaltanReplicas` y `WebCaida`, en `chart/templates/monitorizacion.yaml`.
+- **Por qué así:** se compara con las réplicas **pedidas**, no con un número fijo, y sirve igual para dev y pro.
+- **Pregunta de defensa:** escalo la web a 0 a propósito. ¿Qué alerta salta y cuál no?
 
 ## Seguridad y configuración
 

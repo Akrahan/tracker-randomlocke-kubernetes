@@ -2,7 +2,7 @@
 
 Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
 
-**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 3.3 (dev y pro a la vez, desplegados con Helm).
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta la fase 4 (dev y pro a la vez, con monitorización).
 
 1. [La idea en un minuto](#1-la-idea-en-un-minuto)
 2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
@@ -349,6 +349,48 @@ El mismo chart con otros valores:
 | `dnsConfig` | Si un DNS no contesta, prueba otro al segundo |
 
 **`nodeSelector` en PostgreSQL y MinIO:** su disco está dentro de un nodo concreto (`local-path`), así que no pueden irse a otro. Se fijan al server para que los agents se puedan perder sin afectar a los datos.
+
+### 6.12 La monitorización
+
+**Prometheus** pregunta a cada web cómo está, cada 15 s, y guarda los números. **Grafana** los dibuja. Son dos programas distintos: Grafana no guarda métricas.
+
+El camino de un dato:
+
+1. La web cuenta sus peticiones y las publica en `/metrics` (`app/metricas.py`).
+2. El **ServiceMonitor** le dice a Prometheus qué Service leer.
+3. Prometheus lee **cada pod por separado**, no a través del Service: si no, cada vez contestaría una web distinta.
+4. Grafana hace consultas a Prometheus y pinta el panel.
+
+| Fichero | Qué contiene |
+|---|---|
+| `monitoring/values.yaml` | Valores para `kube-prometheus-stack`, un chart público: qué se apaga y cuánta memoria usa cada pieza |
+| `chart/templates/monitorizacion.yaml` | ServiceMonitor (qué se mide), PrometheusRule (cuándo se avisa) y el ConfigMap del panel |
+| `chart/dashboards/tracker.json` | El panel, como código: si Grafana se borra, vuelve igual |
+
+**De dónde sale cada dato:**
+
+| Dato | Quién lo da |
+|---|---|
+| Peticiones, errores y tiempos | La aplicación, en `/metrics` |
+| CPU y memoria de los pods | El **kubelet** de cada nodo |
+| Réplicas pedidas y listas | **kube-state-metrics**, que lee la API de Kubernetes |
+
+**Operator y CRD:** `ServiceMonitor` y `PrometheusRule` no existen en Kubernetes de serie. Los añade el chart como **CRD** (tipos de recurso nuevos), y el **operator** los lee y configura Prometheus. Por eso la monitorización se instala **antes** que la aplicación.
+
+**Las alertas:**
+
+| Alerta | Condición | Espera (`for`) |
+|---|---|---|
+| `FaltanReplicas` | Hay menos réplicas listas que pedidas | 1 min |
+| `WebCaida` | Ninguna web disponible | 30 s |
+
+El `for` evita avisar por algo pasajero, como una actualización. Mientras espera, la alerta está en `pending`; después, en `firing`.
+
+**Comprobado:** al apagar PostgreSQL en dev, las dos aparecieron en `pending` a los 57 s; `WebCaida` se vio en `firing` a los 85 s y `FaltanReplicas` a los 127. Al volver PostgreSQL, desaparecieron en menos de 48 s.
+
+**Cómo entrar:** `kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80` y abrir `localhost:3000`. No se expone por el Ingress: es una herramienta interna. El usuario y la contraseña están en `.env.dev` o `.env.pro`.
+
+**Límites conocidos:** no hay Alertmanager, así que las alertas se ven pero no se envían a nadie. Prometheus no tiene disco propio: si se borra su pod, se pierde el histórico.
 
 ## 7. La aplicación: qué partes usa Kubernetes
 
