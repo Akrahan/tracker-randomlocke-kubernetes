@@ -116,3 +116,30 @@
 - **Pruebas:** `/status` responde 200 con `db` y `cache` en `ok`; la portada carga (200) y `/species?q=pika` devuelve `Pikachu`, leído de la base de datos.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); código explicado, revisión y comprobaciones.
 - **Commit:** irá en el del paso 1.1
+
+### [Subpaso 1.1.3: tests en local]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `compose.yaml`
+- **Comandos:** `docker compose run --rm tests`
+- **Justificación:** los tests van en un contenedor aparte, para que `pytest` no acabe en la imagen de la web. `BASE_URL` permitirá usarlos también contra dev y pro.
+- **Pruebas:** 51 tests superados.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); código explicado y comprobación.
+- **Commit:** irá en el del paso 1.1
+
+### [Paso 1.1: aplicación en local]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `compose.yaml`, `.env.example`, `docs/`
+- **Comandos:** los de los subpasos 1.1.1 a 1.1.3
+- **Justificación:** entorno para programar salud, métricas y tests antes de desplegar en Kubernetes. Compose es solo para desarrollo.
+- **Pruebas:** las de los subpasos.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación, revisión y documentación.
+- **Commit:** `feat: add local development environment with Docker Compose`
+
+### [Paso 1.2: endpoints de salud]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `app/main.py`, `docs/`
+- **Comandos:** `docker compose stop db`, `curl -i http://localhost:8000/livez`, `curl -i http://localhost:8000/status`, `docker compose start db`
+- **Justificación:** separar «vivo» de «listo»: una caída de PostgreSQL debe sacar a la web del reparto, no reiniciarla. `/livez` es `async` para no depender de los hilos que pueden estar esperando a la base de datos.
+- **Pruebas:** con PostgreSQL parado, `/livez` responde 200 y `/status`, 503. Al volver a arrancarlo, `/status` recupera el 200 sin reiniciar la web.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación, código propuesto y revisión.
+- **Commit:** `feat: add liveness endpoint independent from the database`

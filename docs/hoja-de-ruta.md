@@ -11,6 +11,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Helm 4 (30 dic.):** v4.3.3. Alternativa si el chart de monitorización diera problemas: Helm 3.22.
 - **Nodos (30 dic.):** dev, 1 server; pro, 1 server + 2 agents. Tres nodos vacíos usan algo más de 1 GB.
 - **Desarrollo en local (30 dic.):** Docker Compose, solo para programar y pasar los tests. Los entornos dev y pro son de Kubernetes.
+- **Salud (30 dic.):** `/livez` para la liveness (no mira dependencias) y `/status` para la readiness.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -19,7 +20,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 |---|---|---|---|---|
 | Puertos del PC | dev 8080, pro 8081 | Dos clústeres no pueden abrir el mismo; los de la P2 eran 8100 y 8200 | 80 en uno solo | 0.4 |
 | Namespaces | `tracker` (aplicación) y `monitoring` | Separa permisos, nombres y borrado; ninguno es `default` | Uno por servicio | 2.1 |
-| Salud | `/livez` (proceso vivo) y `/status` (listo) | `/status` da 503 si cae la base de datos: como *liveness* reiniciaría webs sanas | Un solo endpoint | 1.2 |
 | Web | `Deployment` | No guarda estado: cualquier réplica sirve | `StatefulSet` | 2.4 |
 | PostgreSQL y MinIO | `StatefulSet` de 1 réplica + PVC | Identidad y disco estables | `Deployment` + PVC | 2.3 |
 | Redis | `Deployment` de 1 réplica, solo en pro, sin disco | Es una caché: si se pierde, la web lee de PostgreSQL | `StatefulSet` | 3.3 |
@@ -71,8 +71,8 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 ### Fase 1 · Aplicación y pipeline (2 y 3 ene.)
 
-- [ ] **1.1 Aplicación en local.** Ponerla en marcha con sus dependencias para poder desarrollar.
-- [ ] **1.2 Salud.** Separar `/livez` y `/status`.
+- [x] **1.1 Aplicación en local.** Ponerla en marcha con sus dependencias para poder desarrollar.
+- [x] **1.2 Salud.** Separar `/livez` y `/status`.
 - [ ] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos.
 - [ ] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
 - [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis como servicios. Comprobar que falla si un test falla.

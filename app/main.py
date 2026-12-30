@@ -368,6 +368,9 @@ app = FastAPI(
     openapi_url="/openapi.json" if ENABLE_DOCS else None,
 )
 
+@app.get("/livez")
+async def livez():
+    return {"estado": "vivo"}
 
 @app.get("/status")
 def status(response: Response):

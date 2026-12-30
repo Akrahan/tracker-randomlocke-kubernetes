@@ -11,9 +11,13 @@
   - [Recursos de Kubernetes: para qué sirve cada uno](#recursos-de-kubernetes-para-qué-sirve-cada-uno)
   - [De `kubectl apply` al pod en marcha](#de-kubectl-apply-al-pod-en-marcha)
   - [Leer `kubectl describe pod`](#leer-kubectl-describe-pod)
+- **Alta disponibilidad**
+  - [Vivo y listo: liveness y readiness](#vivo-y-listo-liveness-y-readiness)
 - **Red**
   - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
+- **Monitorización**
+  - [Métricas de la aplicación](#métricas-de-la-aplicación)
 - **Desarrollo y automatización**
   - [Docker Compose para desarrollar](#docker-compose-para-desarrollar)
 
@@ -168,6 +172,26 @@
 
 - **Pregunta de defensa:** creo un Ingress en un clúster sin Ingress controller. ¿Qué pasa?
 
+## Alta disponibilidad
+
+### Vivo y listo: liveness y readiness
+- **Qué es:** dos preguntas distintas que el kubelet hace a cada contenedor.
+
+| Probe | Pregunta | Si falla |
+|---|---|---|
+| **Liveness** | ¿El proceso está bloqueado? | El kubelet **reinicia** el contenedor |
+| **Readiness** | ¿Puede atender peticiones ahora? | El pod **deja de recibir tráfico**, sin reiniciarse |
+
+- **Para qué se usa:** reiniciar solo lo que se arregla reiniciando, y no enviar peticiones a quien no puede atenderlas.
+- **Qué no hace / con qué se confunde:** la readiness no repara nada: espera a que el pod se recupere. La liveness no debe comprobar dependencias externas (base de datos, Redis).
+- **Dónde y cómo se usa en mi proyecto:** `/livez` para la liveness y `/status` para la readiness. `/status` da 503 si cae PostgreSQL y 200 con `degraded` si solo cae Redis.
+- **Por qué así:** con un único endpoint, una caída de PostgreSQL reiniciaría todas las webs sin arreglar nada.
+- **Pregunta de defensa:** ¿por qué la caída de Redis no saca a la web del reparto y la de PostgreSQL sí?
+- **Dudas resueltas:**
+  - *Si PostgreSQL cae un minuto y la liveness usa `/status`, ¿qué pasa?* El kubelet reinicia todas las webs, aunque están sanas. Al arrancar siguen sin base de datos, así que se repite y acaban en `CrashLoopBackOff`. Como la espera entre reinicios crece, pueden seguir caídas un rato después de que PostgreSQL vuelva.
+  - *¿Las probes se hacen con `/livez` y `/status`, o las gestiona Kubernetes?* Las dos cosas. La aplicación ofrece las rutas y el Deployment indica qué ruta usa cada probe (`livenessProbe`, `readinessProbe`), cada cuánto y cuántos fallos se permiten. A partir de ahí es automático: el kubelet hace las peticiones y actúa. Un código entre 200 y 399 es un acierto; cualquier otro, o no contestar a tiempo, es un fallo. Kubernetes no lee el JSON de la respuesta ni conoce las rutas por su nombre.
+  - *¿Y si no se configura ninguna probe?* Kubernetes solo reinicia el contenedor si su proceso termina, y lo considera listo en cuanto arranca. Un proceso bloqueado seguiría en marcha y recibiendo peticiones.
+
 ## Red
 
 ### Nodos y puertos en k3d
@@ -199,6 +223,23 @@
 - **Por qué así:** ya viene instalado. Alternativa: otro controlador, desactivando Traefik al crear el clúster.
 - **Pregunta de defensa:** el pod de Traefik está caído, pero los de la web están sanos. ¿Qué ve el usuario? ¿Funcionaría un `port-forward`?
 
+## Monitorización
+
+### Métricas de la aplicación
+- **Qué es:** números que la web publica en `/metrics` como texto. Prometheus los recoge cada cierto tiempo (*pull*) y guarda su evolución.
+
+| Tipo | Qué mide | Ejemplo |
+|---|---|---|
+| **Counter** | Algo que solo sube | Peticiones atendidas |
+| **Gauge** | Un valor que sube y baja | Memoria en uso |
+| **Histogram** | Cuántos valores caen en cada tramo | Tiempo de respuesta |
+
+- **Para qué se usa:** saber cuántas peticiones hay, cuántas fallan y cuánto tardan.
+- **Qué no hace / con qué se confunde:** `/metrics` no guarda historial (lo hace Prometheus) ni explica un fallo concreto (eso son los logs). Un contador vuelve a 0 si se reinicia el pod: por eso se consulta con `rate()`, que lo tiene en cuenta, y no por su valor.
+- **Dónde y cómo se usa en mi proyecto:** `http_peticiones_total` (método, ruta y código) y `http_duracion_segundos` (método y ruta), en `app/main.py`. Cada réplica cuenta solo lo suyo; Prometheus lee cada pod y se suma en la consulta.
+- **Por qué así:** la etiqueta es la plantilla (`/runs/{run_id}`) y no la dirección real (`/runs/57`): cada combinación de etiquetas es una serie nueva, y con una por partida crecerían sin límite (*cardinalidad*). `/livez`, `/status` y `/metrics` no se cuentan, porque las comprobaciones automáticas taparían el tráfico real. Alternativa: `prometheus-fastapi-instrumentator`, más corta pero menos fácil de explicar.
+- **Pregunta de defensa:** ¿por qué no se pone el identificador de la partida como etiqueta?
+
 ## Desarrollo y automatización
 
 ### Docker Compose para desarrollar
@@ -218,4 +259,5 @@
 
 - **Pregunta de defensa:** si ya funciona con Compose, ¿qué aporta Kubernetes?
 - **Dudas resueltas:**
+  - *¿Qué aporta Kubernetes frente a Compose?* Compose arranca contenedores en una máquina. Kubernetes mantiene el estado pedido en varios nodos: repone pods borrados, los reparte, actualiza sin cortes y deja de enviar tráfico a los que no están listos.
   - *¿Cómo genero contraseñas para `.env`?* Con `openssl rand -hex 16`: 16 bytes al azar escritos en hexadecimal, es decir, 32 caracteres (0-9 y a-f). Sin símbolos no hay problemas con `$`, `#` o comillas al leer el fichero. PostgreSQL solo usa `POSTGRES_PASSWORD` la primera vez, al crear el volumen: cambiarla después en `.env` no cambia la de la base de datos.
