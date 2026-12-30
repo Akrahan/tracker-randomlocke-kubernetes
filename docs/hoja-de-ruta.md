@@ -12,6 +12,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Nodos (30 dic.):** dev, 1 server; pro, 1 server + 2 agents. Tres nodos vacíos usan algo más de 1 GB.
 - **Desarrollo en local (30 dic.):** Docker Compose, solo para programar y pasar los tests. Los entornos dev y pro son de Kubernetes.
 - **Salud (30 dic.):** `/livez` para la liveness (no mira dependencias) y `/status` para la readiness.
+- **Código de la web (30 dic.):** `main.py` se reparte en módulos (`config`, `basedatos`, `cache`, `carga_inicial`, `metricas` y `rutas/`), sin cambiar su comportamiento.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -73,7 +74,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 - [x] **1.1 Aplicación en local.** Ponerla en marcha con sus dependencias para poder desarrollar.
 - [x] **1.2 Salud.** Separar `/livez` y `/status`.
-- [ ] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos.
+- [x] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos. Reparto de `main.py` en módulos.
 - [ ] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
 - [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis como servicios. Comprobar que falla si un test falla.
 - [ ] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.

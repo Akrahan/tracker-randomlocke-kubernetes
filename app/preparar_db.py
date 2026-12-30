@@ -2,7 +2,7 @@
 
 Lo ejecuta un contenedor de un solo uso con la misma imagen que la web.
 """
-from main import inicializar_db
+from carga_inicial import inicializar_db
 
 if __name__ == "__main__":
     inicializar_db()

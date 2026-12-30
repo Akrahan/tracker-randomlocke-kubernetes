@@ -20,6 +20,7 @@
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
 - **Desarrollo y automatización**
   - [Docker Compose para desarrollar](#docker-compose-para-desarrollar)
+  - [Estructura de la aplicación](#estructura-de-la-aplicación)
 
 ---
 
@@ -236,9 +237,11 @@
 
 - **Para qué se usa:** saber cuántas peticiones hay, cuántas fallan y cuánto tardan.
 - **Qué no hace / con qué se confunde:** `/metrics` no guarda historial (lo hace Prometheus) ni explica un fallo concreto (eso son los logs). Un contador vuelve a 0 si se reinicia el pod: por eso se consulta con `rate()`, que lo tiene en cuenta, y no por su valor.
-- **Dónde y cómo se usa en mi proyecto:** `http_peticiones_total` (método, ruta y código) y `http_duracion_segundos` (método y ruta), en `app/main.py`. Cada réplica cuenta solo lo suyo; Prometheus lee cada pod y se suma en la consulta.
+- **Dónde y cómo se usa en mi proyecto:** `http_peticiones_total` (método, ruta y código) y `http_duracion_segundos` (método y ruta), en `app/metricas.py`. Cada réplica cuenta solo lo suyo; Prometheus lee cada pod y se suma en la consulta.
 - **Por qué así:** la etiqueta es la plantilla (`/runs/{run_id}`) y no la dirección real (`/runs/57`): cada combinación de etiquetas es una serie nueva, y con una por partida crecerían sin límite (*cardinalidad*). `/livez`, `/status` y `/metrics` no se cuentan, porque las comprobaciones automáticas taparían el tráfico real. Alternativa: `prometheus-fastapi-instrumentator`, más corta pero menos fácil de explicar.
 - **Pregunta de defensa:** ¿por qué no se pone el identificador de la partida como etiqueta?
+- **Dudas resueltas:**
+  - *¿Tiene que estar todo en `main.py`?* No. Está repartido por temas (ver «Estructura de la aplicación»). Las métricas van en `app/metricas.py` y `main.py` solo las activa con `metricas.activar(app)`.
 
 ## Desarrollo y automatización
 
@@ -261,3 +264,22 @@
 - **Dudas resueltas:**
   - *¿Qué aporta Kubernetes frente a Compose?* Compose arranca contenedores en una máquina. Kubernetes mantiene el estado pedido en varios nodos: repone pods borrados, los reparte, actualiza sin cortes y deja de enviar tráfico a los que no están listos.
   - *¿Cómo genero contraseñas para `.env`?* Con `openssl rand -hex 16`: 16 bytes al azar escritos en hexadecimal, es decir, 32 caracteres (0-9 y a-f). Sin símbolos no hay problemas con `$`, `#` o comillas al leer el fichero. PostgreSQL solo usa `POSTGRES_PASSWORD` la primera vez, al crear el volumen: cambiarla después en `.env` no cambia la de la base de datos.
+
+### Estructura de la aplicación
+- **Qué es:** el código de la web repartido en módulos, cada uno con una responsabilidad.
+
+| Fichero | Contenido |
+|---|---|
+| `main.py` | Punto de entrada: crea la aplicación y une las piezas |
+| `config.py` | Variables de entorno y rutas de los datos |
+| `basedatos.py` | Conexión con PostgreSQL y SQL compartido |
+| `carga_inicial.py` | Tablas y catálogos. La ejecuta `preparar_db.py`, que será el Job |
+| `cache.py` | Redis: lectura, invalidación y vigilancia |
+| `metricas.py` | Middleware y `/metrics` |
+| `rutas/` | Un fichero por grupo de endpoints; `salud.py` tiene `/livez` y `/status` |
+
+- **Para qué se usa:** encontrar y cambiar cada cosa sin recorrer un fichero de 1.500 líneas.
+- **Qué no hace / con qué se confunde:** no son microservicios. Sigue siendo una sola aplicación, una imagen y un proceso; en Kubernetes es un único Deployment.
+- **Dónde y cómo se usa en mi proyecto:** cada fichero de `rutas/` crea un `APIRouter` y `main.py` lo añade con `include_router`. Los ficheros estáticos se montan al final, porque `/` recoge todo lo que no sea una ruta.
+- **Por qué así:** el ConfigMap y el Secret se corresponden con `config.py`, y las probes, con `salud.py`: es fácil señalar en el código lo que usa Kubernetes.
+- **Pregunta de defensa:** ¿qué cambiaría en el despliegue si cada fichero de `rutas/` fuera un microservicio?

@@ -143,3 +143,12 @@
 - **Pruebas:** con PostgreSQL parado, `/livez` responde 200 y `/status`, 503. Al volver a arrancarlo, `/status` recupera el 200 sin reiniciar la web.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación, código propuesto y revisión.
 - **Commit:** `feat: add liveness endpoint independent from the database`
+
+### [Paso 1.3: métricas y reparto del código]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `app/main.py`, `app/config.py`, `app/basedatos.py`, `app/cache.py`, `app/carga_inicial.py`, `app/metricas.py`, `app/rutas/`, `app/preparar_db.py`, `app/requirements.txt`
+- **Comandos:** `docker compose up -d --build web`, `docker compose run --rm tests`, `curl -s http://localhost:8000/metrics`
+- **Justificación:** `/metrics` dará los datos del dashboard y la alerta. `main.py` pasa de unas 1.500 líneas a 54: configuración, salud, caché y métricas quedan en ficheros propios, que son los que se relacionan con Kubernetes.
+- **Pruebas:** 51 tests superados. Versión anterior y nueva en paralelo: mismas respuestas en los tests y en 82 direcciones más, misma documentación de la API (26 rutas) y mismas etiquetas de métricas. También iguales sin caché, con Redis caído y con PostgreSQL caído. `preparar_db.py` funciona.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el reparto en módulos y `metricas.py` a petición mía, y lo comparó con la versión anterior.
+- **Commit:** `refactor: split web app into modules and add Prometheus metrics`
