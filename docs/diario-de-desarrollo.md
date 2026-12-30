@@ -215,3 +215,12 @@
 - **Pruebas:** 2050 dibujos subidos en 93 s, sin errores. Sin contraseña: leer `200`, inexistente `404`, listar y borrar `403`. Se borró `minio-0` y, con el pod nuevo, los resultados fueron los mismos. Memoria: 204 MiB tras la subida, con un máximo de 512.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los manifiestos, desplegó y probó, a petición mía.
 - **Commit:** `feat: add MinIO object storage with sprite upload job`
+
+### [Paso 2.6: Ingress de dev]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `k8s/ingress.yaml`
+- **Comandos:** `kubectl --context k3d-dev apply -f k8s/ingress.yaml`, `kubectl -n tracker get ingress`
+- **Justificación:** una sola entrada por entorno, como pide el enunciado. La web y los dibujos comparten dominio y cada ruta va a su Service.
+- **Pruebas:** web, salud y dibujos, `200`; `localhost:8080` sin dominio, `404`; listar el bucket, `403`. Tests desde fuera del clúster: 54 superados y 1 omitido (Redis). En el navegador, una partida de prueba con dos capturas mostró sus dibujos; después se borró.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el manifiesto, lo aplicó y lo probó, a petición mía.
+- **Commit:** `feat: expose web and sprites through Traefik ingress`

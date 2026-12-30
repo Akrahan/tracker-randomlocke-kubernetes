@@ -2,7 +2,7 @@
 
 Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
 
-**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.5 (dev con PostgreSQL, la web y MinIO).
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.6 (dev completo, con entrada desde el navegador).
 
 1. [La idea en un minuto](#1-la-idea-en-un-minuto)
 2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
@@ -65,10 +65,11 @@ Saber en qué punto se ha parado dice dónde está el fallo: `Pending` es el pas
 
 ```mermaid
 flowchart TB
-  PC["Mi PC: localhost:8080"] --> LB["serverlb<br/>(contenedor de k3d, fuera de Kubernetes)"]
+  PC["Navegador: app.dev.localhost:8080"] --> LB["serverlb<br/>(contenedor de k3d, fuera de Kubernetes)"]
   subgraph dev["Clúster dev: 1 nodo"]
     LB --> TR["Traefik<br/>(kube-system)"]
-    TR -. "falta el Ingress (paso 2.6)" .-> SW
+    TR -- "/" --> SW
+    TR -- "/sprites" --> MI
     subgraph tracker["namespace tracker"]
       SW["Service web :80"] --> W1["pod web 1 :8000"]
       SW --> W2["pod web 2 :8000"]
@@ -86,7 +87,7 @@ flowchart TB
   end
 ```
 
-Ahora mismo, desde el navegador `localhost:8080` da el 404 de Traefik: la web funciona, pero solo dentro del clúster. Falta la regla que la conecta con el exterior.
+Traefik decide a dónde va cada petición leyendo el **Ingress**. Con `localhost:8080` responde `404`, porque ninguna regla usa ese dominio.
 
 **Orden de creación, y por qué:** clúster → namespaces → ConfigMap y Secret → PostgreSQL → Job → web. MinIO y su Job van aparte: la web no los necesita para arrancar. Cada pieza necesita la anterior. Si se aplicara todo a la vez, Kubernetes no fallaría del todo: reintentaría hasta que las piezas estuvieran.
 
@@ -257,6 +258,25 @@ Es la misma estructura que PostgreSQL (Service, StatefulSet y PVC). Lo distinto:
 
 **Comprobado, sin contraseña:** ver un dibujo, `200`; uno que no existe, `404`; listar o borrar, `403`. Tras borrar `minio-0`, los dibujos siguen ahí. Como PostgreSQL, tiene una sola réplica: es otro punto único de fallo, aunque sin él la web funciona, solo que sin dibujos.
 
+### 6.9 `k8s/ingress.yaml`: la puerta de entrada
+
+```yaml
+spec:
+  ingressClassName: traefik       # quién cumple esta regla
+  rules:
+    - host: app.dev.localhost     # el dominio
+      http:
+        paths:
+          - path: /sprites        # los dibujos, a MinIO
+            pathType: Prefix
+          - path: /               # todo lo demás, a la web
+            pathType: Prefix
+```
+
+- **`pathType: Prefix`** coincide con esa ruta y las que cuelgan de ella. Si coinciden dos, gana la más larga.
+- **`/sprites/25.png` es «bucket/clave» en MinIO**, así que la ruta no hay que reescribirla.
+- **El Ingress va en el mismo namespace que sus Services**: no puede apuntar a otro.
+
 ## 7. La aplicación: qué partes usa Kubernetes
 
 | Fichero en `app/` | Lo usa |
@@ -275,15 +295,14 @@ Es la misma estructura que PostgreSQL (Service, StatefulSet y PVC). Lo distinto:
 
 ## 8. El viaje de una petición
 
-**Hoy, dentro del clúster:** un pod pide `http://web/runs`.
+El navegador pide `http://app.dev.localhost:8080/runs`:
 
-1. **DNS:** CoreDNS traduce `web` a la IP del Service.
-2. **Service:** las reglas de red eligen uno de los pods listos y cambian la dirección a la suya, puerto 8000.
-3. **Web:** FastAPI recibe la petición y necesita datos.
-4. **PostgreSQL:** se conecta a `db`, que es otro Service, y este lleva a `db-0`.
-5. La respuesta vuelve por el mismo camino.
-
-**Cuando esté el Ingress**, delante habrá tres saltos más: navegador → `serverlb` → Traefik, que mira el dominio y elige el Service.
+1. **Fichero `hosts`:** traduce `app.dev.localhost` a `127.0.0.1`, mi propio PC.
+2. **`serverlb`:** el contenedor de k3d que escucha en el 8080. Pasa la conexión al nodo, sin mirar qué lleva.
+3. **Traefik:** lee el dominio y la ruta y busca la regla del Ingress. `/runs` va a la web; `/sprites/...`, a MinIO.
+4. **Un pod de la web:** el Ingress nombra el Service, y Traefik envía la petición a uno de sus pods listos.
+5. **PostgreSQL:** la web se conecta a `db`. CoreDNS traduce el nombre a la IP del Service, y este lleva a `db-0`.
+6. La respuesta vuelve por el mismo camino.
 
 **Reparto comprobado:** de 20 peticiones, 10 fueron a cada web. No siempre sale tan exacto (en otra tanda, 7 y 13), porque el Service elige al azar, no por turnos.
 

@@ -23,6 +23,7 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
   - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
   - [Service](#service)
+  - [Ingress y fichero hosts](#ingress-y-fichero-hosts)
 - **Almacenamiento**
   - [StatefulSet](#statefulset)
   - [Volúmenes: PVC, PV y StorageClass](#volúmenes-pvc-pv-y-storageclass)
@@ -291,6 +292,15 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 - **Dónde y cómo se usa en mi proyecto:** `web` (80 → 8000) y `db` (5432), los dos ClusterIP.
 - **Por qué así:** nada se expone directamente; al exterior solo se llega por el Ingress.
 - **Pregunta de defensa:** los pods están listos y el Service no responde. ¿Qué dos campos revisarías?
+
+### Ingress y fichero hosts
+- **Qué es:** un recurso con reglas HTTP: «este dominio y esta ruta van a este Service». El fichero `hosts` es la lista local de nombres e IP que el sistema consulta antes que el DNS.
+- **Para qué se usa:** una sola entrada para varias aplicaciones, y poder escribir `app.dev.localhost` sin comprar un dominio.
+- **Qué no hace / con qué se confunde:** `hosts` solo traduce el nombre a `127.0.0.1`; no sabe de puertos ni de rutas. Quien elige el Service es Traefik, leyendo el dominio que el navegador envía en la cabecera `Host`. Por eso `localhost:8080` da `404` aunque la IP y el puerto sean los mismos. El Ingress solo entiende HTTP: PostgreSQL no podría ir por él.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/ingress.yaml`. `/sprites` va a MinIO y todo lo demás a la web. Gana la ruta más larga que coincide, no la primera escrita.
+- **Por qué así:** la web y los dibujos comparten dominio, así que el navegador no necesita permisos entre dominios (CORS). De MinIO solo se expone el bucket de dibujos.
+- **Límite conocido:** `/metrics` también se ve desde fuera. No contiene datos privados y el puerto solo escucha en el propio PC; en un servidor real se bloquearía.
+- **Pregunta de defensa:** el Ingress existe, pero Traefik responde `404`. ¿Qué comprobarías? ¿Y si responde `503`?
 
 ## Almacenamiento
 
