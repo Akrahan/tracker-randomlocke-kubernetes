@@ -1,0 +1,50 @@
+# Qué se mide: Prometheus lee /metrics de cada web cada 15 s
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: web
+spec:
+  selector:
+    matchLabels:
+      app: web
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+# Cuándo se avisa
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tracker
+spec:
+  groups:
+    - name: tracker
+      rules:
+        - alert: FaltanReplicas
+          expr: |
+            kube_deployment_spec_replicas{namespace="{{ .Release.Namespace }}"}
+              - kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}"} > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `"Faltan {{ $value }} réplicas de {{ $labels.deployment }}"` }}
+        - alert: WebCaida
+          expr: kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}", deployment="web"} == 0
+          for: 30s
+          labels:
+            severity: critical
+          annotations:
+            summary: "Ninguna web puede atender peticiones"
+---
+# Cómo se ve: Grafana carga los paneles de los ConfigMap con esta etiqueta
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: panel-tracker
+  labels:
+    grafana_dashboard: "1"
+data:
+  tracker.json: |-
+    {{- .Files.Get "dashboards/tracker.json" | nindent 4 }}
