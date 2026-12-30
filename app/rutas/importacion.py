@@ -262,7 +262,7 @@ def anadir_detalles(conn, capture_id: int, detalles: dict) -> None:
 def importar_aplicar(run_id: int, importacion: Importacion):
     """Todo o nada: si un cambio no es válido, no se aplica ninguno y el error dice de qué Pokémon es."""
     with conectar() as conn:
-        reglas_run = reglas_bloqueando(conn, run_id)
+        reglas_bloqueando(conn, run_id)
         for u in importacion.updates:
             quien = u.nickname or f"el Pokémon {u.capture_id}"
             try:

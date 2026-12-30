@@ -21,6 +21,8 @@
 - **Desarrollo y automatización**
   - [Docker Compose para desarrollar](#docker-compose-para-desarrollar)
   - [Estructura de la aplicación](#estructura-de-la-aplicación)
+  - [Lint](#lint)
+  - [GitHub Actions](#github-actions)
 
 ---
 
@@ -283,3 +285,28 @@
 - **Dónde y cómo se usa en mi proyecto:** cada fichero de `rutas/` crea un `APIRouter` y `main.py` lo añade con `include_router`. Los ficheros estáticos se montan al final, porque `/` recoge todo lo que no sea una ruta.
 - **Por qué así:** el ConfigMap y el Secret se corresponden con `config.py`, y las probes, con `salud.py`: es fácil señalar en el código lo que usa Kubernetes.
 - **Pregunta de defensa:** ¿qué cambiaría en el despliegue si cada fichero de `rutas/` fuera un microservicio?
+
+### Lint
+- **Qué es:** un programa que lee el código **sin ejecutarlo** y avisa de errores probables y descuidos: nombres sin definir, variables sin usar, imports desordenados.
+- **Para qué se usa:** encontrar en segundos fallos que no necesitan arrancar nada. Por eso va antes que los tests en el pipeline.
+- **Qué no hace / con qué se confunde:** no comprueba que la web funcione (eso son los tests) ni da formato al código (eso es un *formatter*). Pasar el lint no significa que el código sea correcto.
+- **Dónde y cómo se usa en mi proyecto:** Ruff, configurado en `ruff.toml`. En local, `docker compose run --rm lint`; en GitHub Actions, la misma versión.
+- **Por qué así:** Ruff es rápido y reúne varias herramientas (flake8, isort). Versión fijada, para que una regla nueva no rompa el pipeline sin haber tocado el código. No se aplica el formateador: cambiaría casi todos los ficheros sin aportar nada a la práctica.
+- **Pregunta de defensa:** el lint pasa y los tests fallan. ¿Es posible? ¿Y al revés?
+
+### GitHub Actions
+- **Qué es:** el servicio de GitHub que ejecuta tareas cuando pasa algo en el repositorio, como un `push`.
+
+| Palabra | Significado |
+|---|---|
+| **Workflow** | El fichero YAML completo, en `.github/workflows/` |
+| **Evento** (`on`) | Lo que lo pone en marcha |
+| **Job** | Grupo de pasos en una máquina propia. Los jobs van en paralelo, salvo que uno use `needs` |
+| **Step** | Un comando (`run`) o una acción ya hecha (`uses`) |
+| **Runner** | La máquina que ejecuta el job. Nueva y vacía cada vez |
+
+- **Para qué se usa:** integración continua (CI): comprobar cada cambio siempre igual, sin depender de que alguien se acuerde.
+- **Qué no hace / con qué se confunde:** no impide el `push`: comprueba **después** de que el código llegue. Para bloquear una fusión hacen falta reglas de protección de rama. Los jobs no comparten ficheros: cada uno descarga el código. Un runner de GitHub no puede entrar en un clúster k3d de mi PC; por eso el deploy es simulado.
+- **Dónde y cómo se usa en mi proyecto:** `.github/workflows/ci.yaml`: primero el lint y, si pasa, los tests.
+- **Por qué así:** se usa el mismo Compose que en local, así que se comprueba lo mismo en los dos sitios. Alternativa: `services:` de GitHub Actions, que arranca PostgreSQL y Redis pero obliga a repetir su configuración en el workflow. Las contraseñas salen de `.env.example`: son de ejemplo y la base de datos desaparece al acabar.
+- **Pregunta de defensa:** ¿por qué el job de los tests vuelve a descargar el código si el del lint ya lo hizo?

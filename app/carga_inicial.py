@@ -16,8 +16,8 @@ from config import (
     SPECIES_MOVES,
     SPECIES_STATS,
     SPECIES_TYPES,
-    TYPES,
     TYPE_EFFICACY,
+    TYPES,
 )
 
 

@@ -152,3 +152,21 @@
 - **Pruebas:** 51 tests superados. Versión anterior y nueva en paralelo: mismas respuestas en los tests y en 82 direcciones más, misma documentación de la API (26 rutas) y mismas etiquetas de métricas. También iguales sin caché, con Redis caído y con PostgreSQL caído. `preparar_db.py` funciona.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el reparto en módulos y `metricas.py` a petición mía, y lo comparó con la versión anterior.
 - **Commit:** `refactor: split web app into modules and add Prometheus metrics`
+
+### [Paso 1.4: tests de salud, base de datos y Redis]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `tests/test_servicios.py`
+- **Comandos:** `docker compose run --rm tests`
+- **Justificación:** comprobar los servicios de los que depende la web, en local, en el pipeline y contra dev y pro. `CON_REDIS` indica si el entorno lleva caché: si en pro faltara Redis por error, el test falla en vez de saltarse.
+- **Pruebas:** 55 tests superados (51 de la API y 4 nuevos). Contra una web sin Redis: con `CON_REDIS=false`, 3 superados y 1 omitido; esperando Redis, fallan 2, como debe ser.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los tests a petición mía y los probó con y sin Redis.
+- **Commit:** `test: cover health, database and Redis cache`
+
+### [Subpaso 1.5.1: lint]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `ruff.toml`, `compose.yaml`, `app/carga_inicial.py`, `app/rutas/importacion.py`
+- **Comandos:** `docker compose run --rm lint`, `docker compose run --rm tests`
+- **Justificación:** detectar descuidos sin arrancar la web, con el mismo comando en local y en el pipeline. Versión de Ruff fijada para que el resultado no cambie solo.
+- **Pruebas:** el lint encontró 2 avisos (orden de un `import` y una variable sin usar). Corregidos: `All checks passed!` y 55 tests superados.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); configuró Ruff y corrigió los avisos a petición mía.
+- **Commit:** `chore: add Ruff linter and fix its findings`

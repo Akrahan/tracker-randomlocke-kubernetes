@@ -13,6 +13,8 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Desarrollo en local (30 dic.):** Docker Compose, solo para programar y pasar los tests. Los entornos dev y pro son de Kubernetes.
 - **Salud (30 dic.):** `/livez` para la liveness (no mira dependencias) y `/status` para la readiness.
 - **Código de la web (30 dic.):** `main.py` se reparte en módulos (`config`, `basedatos`, `cache`, `carga_inicial`, `metricas` y `rutas/`), sin cambiar su comportamiento.
+- **Lint (30 dic.):** Ruff 0.17.8, solo comprobación, sin formateador.
+- **Tests en el pipeline (30 dic.):** con el mismo `compose.yaml` que en local, en lugar de `services:` de GitHub Actions, para no mantener dos configuraciones.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -31,7 +33,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 | Manifiestos | Primero YAML a mano; después, chart propio de Helm | Entender lo que genera la plantilla antes de usarla | Kustomize; solo YAML | 3.1 |
 | Monitorización | `kube-prometheus-stack` recortado | Lo recomienda el enunciado; trae Prometheus, Grafana y alertas | Montarla a mano, como en la P2 | 4.1 |
 | Registro de imágenes | Docker Hub | Es el ejemplo del enunciado | GHCR (`ghcr.io`) | 1.6 |
-| Lint y formato | Ruff | Una sola herramienta para las dos cosas | flake8 + black | 1.5 |
 
 **Fuera del alcance:** Terraform (el enunciado no lo pide), ArgoCD (se estudia para el examen; el deploy pedido es simulado) y logs centralizados (la P3 solo pide métricas, dashboard y alerta).
 
@@ -75,8 +76,8 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - [x] **1.1 Aplicación en local.** Ponerla en marcha con sus dependencias para poder desarrollar.
 - [x] **1.2 Salud.** Separar `/livez` y `/status`.
 - [x] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos. Reparto de `main.py` en módulos.
-- [ ] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
-- [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis como servicios. Comprobar que falla si un test falla.
+- [x] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
+- [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis. Comprobar que falla si un test falla.
 - [ ] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.
 
 ### Fase 2 · dev con YAML a mano (4 – 6 ene.)

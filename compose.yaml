@@ -50,5 +50,13 @@ services:
       - ./tests:/tests:ro
     command: ["sh", "-c", "pip install -q --root-user-action=ignore pytest && python -m pytest -q -p no:cacheprovider /tests"]
 
+  lint:
+    image: ghcr.io/astral-sh/ruff:0.17.8
+    profiles: ["lint"]
+    volumes:
+      - .:/w:ro
+    working_dir: /w
+    command: ["check", "--no-cache", "."]
+
 volumes:
   datos_db:
