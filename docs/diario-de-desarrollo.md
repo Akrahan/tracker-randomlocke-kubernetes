@@ -53,3 +53,30 @@
 - **Pruebas:** Docker, `kubectl` v1.36.1, k3d v5.9.0, Helm v4.3.3 y `make` responden en Ubuntu; Helm lee las dos *releases* que k3s instala de serie (`traefik` y `traefik-crd`).
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); guía de instalación y comprobación.
 - **Commit:** `docs: record tooling setup and first Kubernetes concepts`
+
+### [Subpaso 0.3.1: ciclo de control y componentes]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `docs/conceptos-para-estudiar.md`
+- **Comandos:** `kubectl get pods -w`, `kubectl delete pod`, `kubectl get events`
+- **Justificación:** entender quién repone un pod antes de desplegar la aplicación: la alta disponibilidad de la web dependerá de esto.
+- **Pruebas:** en `mi-cluster`, al borrar un pod de Nginx el kubelet lo paró (`Killing`) y, un segundo después, `replicaset-controller` creó otro (`SuccessfulCreate`) con nombre e IP nuevos y `RESTARTS` a 0. Los otros dos no cambiaron.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación y lectura de los eventos.
+- **Commit:** irá en el del paso 0.3
+
+### [Subpaso 0.3.2: de kubectl apply al pod]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `docs/conceptos-para-estudiar.md`
+- **Comandos:** `kubectl run` (dos pods que fallan a propósito), `kubectl get pods -o wide`, `kubectl describe pod`, `kubectl delete pod`
+- **Justificación:** saber en qué componente se detiene un pod a partir de su síntoma, antes de desplegar la aplicación.
+- **Pruebas:** `sin-nodo` (pide 100 GiB) quedó en `Pending`, sin nodo ni IP, con `FailedScheduling` / `Insufficient memory` del scheduler. `sin-imagen` (etiqueta inexistente) sí tuvo nodo e IP, y pasó de `ErrImagePull` a `ImagePullBackOff`. Borrados los dos.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); diseño del experimento e interpretación.
+- **Commit:** irá en el del paso 0.3
+
+### [Paso 0.3: qué es un clúster]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `docs/`
+- **Comandos:** los de los subpasos 0.3.1 y 0.3.2
+- **Justificación:** base teórica de la práctica y del examen: ciclo de control, componentes, recorrido de un pod y efecto de cada fallo.
+- **Pruebas:** las de los subpasos.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación y documentación.
+- **Commit:** `docs: explain control loop and pod lifecycle with experiments`

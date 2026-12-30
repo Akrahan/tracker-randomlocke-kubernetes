@@ -65,7 +65,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 - [x] **0.1 Repositorio.** Copiar lo necesario de la P2, `.gitignore`, `git init`, repositorio público y primer commit. Copiar los PDF a `docs/referencia/`. Opcional: transcribir las dos grabaciones de la carpeta `Kubernetes`.
 - [x] **0.2 Herramientas.** Docker Desktop, `kubectl`, k3d y Helm en WSL; versiones y memoria disponible.
-- [ ] **0.3 Teoría: qué es un clúster.** Estado deseado y ciclo de control; API server, etcd, scheduler, controller-manager, kubelet y kube-proxy. Qué pasa desde `kubectl apply` hasta que arranca el pod.
+- [x] **0.3 Teoría: qué es un clúster.** Estado deseado y ciclo de control; API server, etcd, scheduler, controller-manager, kubelet y kube-proxy. Qué pasa desde `kubectl apply` hasta que arranca el pod.
 - [ ] **0.4 Clúster de prueba.** Crear uno con k3d, exponer su puerto y hacer los ejercicios del tema 10: Pod, Deployment, PDB y Service. Borrar un pod y vaciar un nodo. Medir memoria. Destruirlo.
 
 ### Fase 1 · Aplicación y pipeline (2 y 3 ene.)
