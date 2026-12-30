@@ -8,8 +8,14 @@
   - [Diferencia de versiones entre kubectl y el clúster](#diferencia-de-versiones-entre-kubectl-y-el-clúster)
   - [Estado deseado y ciclo de control](#estado-deseado-y-ciclo-de-control)
   - [Componentes de un clúster](#componentes-de-un-clúster)
+  - [Recursos de Kubernetes: para qué sirve cada uno](#recursos-de-kubernetes-para-qué-sirve-cada-uno)
   - [De `kubectl apply` al pod en marcha](#de-kubectl-apply-al-pod-en-marcha)
   - [Leer `kubectl describe pod`](#leer-kubectl-describe-pod)
+- **Red**
+  - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
+  - [Traefik (Ingress controller)](#traefik-ingress-controller)
+- **Desarrollo y automatización**
+  - [Docker Compose para desarrollar](#docker-compose-para-desarrollar)
 
 ---
 
@@ -30,6 +36,7 @@
 - **Por qué así:** el enunciado pide k3d. WSL porque el Makefile y los scripts son de Bash. Descartados minikube y kind, que también crean clústeres locales.
 - **Pregunta de defensa:** si se borra el ejecutable de `kubectl` del portátil, ¿qué les pasa a los pods?
 - **Dudas resueltas:**
+  - *¿Qué es `serverlb` y por qué se publica ahí el puerto (`-p "8080:80@loadbalancer"`)?* Es un contenedor con Nginx que k3d pone delante de los nodos: recibe la petición y la pasa a uno que responda. Si el puerto se publica en un solo nodo y ese nodo cae, no se entra aunque los demás estén sanos. No da alta disponibilidad completa: si cae el propio `serverlb`, tampoco se entra, y con un solo nodo no aporta nada en ese sentido. No es el Service de tipo `LoadBalancer`, que es un recurso de Kubernetes.
   - *¿Trabajo en PowerShell o entro en WSL?* En WSL: con `wsl` desde la carpeta del proyecto se abre Ubuntu en esa misma carpeta (`/mnt/c/...`). `wsl -d Ubuntu <comando>` hace lo mismo para una sola orden, pero PowerShell interpreta antes las comillas y los `$`, y eso rompe comandos largos. Además, Helm, k3d y `make` solo están instalados en Ubuntu, y el README y el Makefile usan Bash.
 
 ### Kubeconfig y contextos
@@ -85,6 +92,7 @@
 - **Por qué así:** k3s reduce memoria a cambio de juntar piezas. La API es la misma, así que los manifiestos valen igual en un clúster grande.
 - **Pregunta de defensa:** ¿qué componente deja de actuar si un pod se queda en `Pending` sin nodo, y cuál si tiene nodo pero no arranca?
 - **Dudas resueltas:**
+  - *¿En qué se diferencian los «componentes» de los «recursos» de las diapositivas?* El **clúster** es el conjunto de **nodos** (máquinas). Los **componentes** (diapositivas 3 y 4: API server, etcd, scheduler, kubelet...) son los programas que lo hacen funcionar: vienen instalados. Los **recursos** (diapositiva 5: Pod, Deployment, Service, ConfigMap...) son lo que se le pide, en YAML. La diapositiva 6 se titula «Componentes de kubernetes», pero casi todo lo que lista son **más recursos**, agrupados por tema (*workload*, *config*, *network*, *security*); las excepciones son Helm, que es una herramienta aparte, y *port forwarding*, que es una función de `kubectl`.
   - *¿Lo único que consume memoria son los pods y el resto es lógico?* Casi. Los **objetos** (Deployment, ReplicaSet, Service, Secret...) sí son lógicos: fichas guardadas en la base de datos. Pero los **componentes** (API server, scheduler, kubelet...) son programas en marcha y también gastan CPU y memoria, igual que los pods de sistema (Traefik, CoreDNS). Un clúster sin ninguna aplicación ya consume.
   - *¿El Deployment es la cabeza de Kubernetes?* No. La cabeza es el **plano de control** (API server, etcd, scheduler y controller-manager), que son programas. El Deployment es un **objeto**: una ficha con lo que pido para una aplicación. Solo está por encima de sus ReplicaSets y sus pods, y puede haber muchos o ninguno (PostgreSQL usará un StatefulSet).
 
@@ -136,3 +144,78 @@
   - `Tolerations ... for 300s`: los 5 minutos que un pod aguanta en un nodo caído antes de que se reponga en otro. Kubernetes lo añade por defecto.
 - **Por qué así:** el scheduler compara lo **pedido** (`requests`) con lo que queda por reservar en el nodo, no con la memoria que se usa de verdad. Un nodo casi ocioso puede rechazar un pod si ya está todo reservado.
 - **Pregunta de defensa:** un nodo usa el 20 % de su memoria y un pod nuevo queda en `Pending` por `Insufficient memory`. ¿Cómo es posible?
+
+### Recursos de Kubernetes: para qué sirve cada uno
+- **Qué es:** los tipos de objeto que se crean a través de la API, normalmente con YAML. Es la vista general; cada uno tendrá su propia entrada cuando se use.
+
+| Recurso | Para qué sirve |
+|---|---|
+| **Pod** | Ejecutar uno o varios contenedores que comparten IP y volúmenes |
+| **ReplicaSet** | Mantener un número fijo de pods iguales. Lo crea el Deployment |
+| **Deployment** | Gestionar aplicaciones sin estado: réplicas, actualización gradual y vuelta atrás |
+| **StatefulSet** | Pods con nombre fijo y disco propio (bases de datos) |
+| **DaemonSet** | Un pod en cada nodo (agentes de logs o métricas) |
+| **Job / CronJob** | Una tarea que termina / la misma, según un horario |
+| **Service** | IP y nombre DNS estables para un grupo de pods, con reparto entre ellos |
+| **Ingress** | Reglas HTTP por dominio y ruta hacia Services. Necesita un *Ingress controller* (Traefik) |
+| **ConfigMap / Secret** | Configuración no sensible / datos sensibles (en base64, que no es cifrado) |
+| **PersistentVolumeClaim** | Pedir almacenamiento que sobrevive al pod |
+| **HPA / VPA** | Ajustar el número de réplicas / la CPU y memoria de cada pod |
+| **PDB** | Mínimo de pods disponibles durante interrupciones voluntarias (vaciar un nodo) |
+| **Namespace** | Agrupar recursos y separar nombres, permisos y cuotas |
+| **ServiceAccount, Role, RoleBinding** | Identidad de un pod, permisos y asignación de esos permisos |
+| **CRD** | Añadir tipos de recurso nuevos a la API |
+
+- **Pregunta de defensa:** creo un Ingress en un clúster sin Ingress controller. ¿Qué pasa?
+
+## Red
+
+### Nodos y puertos en k3d
+- **Qué es:** cada nodo es un contenedor de Docker. `server` lleva el plano de control; `agent` solo ejecuta pods. Delante, k3d añade `serverlb`, un Nginx que recibe el tráfico y lo reparte entre los nodos.
+- **Para qué se usa:** tener varios nodos en un portátil y una única entrada.
+- **Qué no hace / con qué se confunde:**
+  - `serverlb` está **fuera** de Kubernetes. Un Service de tipo `LoadBalancer` es un objeto **de** Kubernetes: en la nube, el proveedor le crea un balanceador; en k3s lo atiende Klipper (los pods `svclb`).
+  - En `-p "127.0.0.1:8080:80@loadbalancer"`, el 8080 es del PC y el 80, del clúster (donde escucha Traefik).
+  - Los puertos se fijan al crear el clúster; que un Service cambie de puerto no publica nada en el PC.
+- **Qué indica cada respuesta de `curl`:**
+
+| Respuesta | Hasta dónde llegó | Qué revisar |
+|---|---|---|
+| Conexión rechazada | A ninguna parte | ¿Está el clúster en marcha? ¿Es ese el puerto? |
+| `404 page not found` de Traefik | Al Ingress controller | Ninguna regla coincide: dominio, ruta o Ingress sin crear |
+| `503` | Hay regla, pero sin pods que atiendan | Selector del Service, pods *Ready* |
+| `502` | Se eligió un pod, pero la conexión falló | `targetPort`, proceso caído |
+| `500` o un `404` con formato propio | A la aplicación | `kubectl logs` |
+
+- **Dónde y cómo se usa en mi proyecto:** dev publicará el 8080 y pro, el 8081.
+- **Por qué así:** se publica en `serverlb` y no en un nodo para que la entrada no dependa de uno solo. `127.0.0.1` evita que se entre desde otro equipo de la red.
+- **Pregunta de defensa:** el navegador muestra `404 page not found` en texto plano. ¿El problema está en la aplicación?
+
+### Traefik (Ingress controller)
+- **Qué es:** un proxy inverso HTTP que funciona como *Ingress controller*: el programa que lee los recursos Ingress y los cumple.
+- **Para qué se usa:** tener una sola entrada HTTP al clúster y enviar cada petición a la aplicación que toca según el dominio y la ruta.
+- **Qué no hace / con qué se confunde:** el **Ingress** es la regla (un recurso); **Traefik** es el programa que la aplica. Sin controlador, el Ingress se crea pero no hace nada. No es `serverlb`, que está fuera de los nodos y no mira dominios ni rutas. No es un componente del plano de control: es un pod más.
+- **Dónde y cómo se usa en mi proyecto:** k3s lo instala de serie con Helm, como pod en el namespace `kube-system`. Recorrido: PC → `serverlb` → nodo → Traefik → pod de la web. Hará el papel que tenía Nginx en la Práctica 2.
+- **Por qué así:** ya viene instalado. Alternativa: otro controlador, desactivando Traefik al crear el clúster.
+- **Pregunta de defensa:** el pod de Traefik está caído, pero los de la web están sanos. ¿Qué ve el usuario? ¿Funcionaría un `port-forward`?
+
+## Desarrollo y automatización
+
+### Docker Compose para desarrollar
+- **Qué es:** una herramienta que arranca varios contenedores en **una** máquina a partir de un fichero YAML.
+- **Para qué se usa:** programar la aplicación con PostgreSQL y Redis al lado, sin instalar nada y sin construir una imagen en cada cambio.
+- **Qué no hace / con qué se confunde:** no es un orquestador de clúster. No reparte contenedores entre máquinas ni repone los que se borran. `depends_on` solo ordena el arranque: no vigila después. Kubernetes no lee este fichero.
+- **Dónde y cómo se usa en mi proyecto:** `compose.yaml`, solo en local (`127.0.0.1:8000`). Los entornos dev y pro se despliegan en Kubernetes.
+- **Por qué así:** el código se monta en el contenedor y Uvicorn se recarga al guardar. Alternativas: desarrollar dentro de k3d (cada cambio obliga a construir e importar la imagen) o instalar todo en el equipo.
+
+| En Compose | En Kubernetes |
+|---|---|
+| Servicio (`web`) | Deployment (qué se ejecuta) + Service (nombre y dirección) |
+| `environment` y `.env` | ConfigMap y Secret |
+| `volumes` con nombre | PersistentVolumeClaim |
+| `healthcheck` | Probes |
+| `ports` | Service e Ingress |
+
+- **Pregunta de defensa:** si ya funciona con Compose, ¿qué aporta Kubernetes?
+- **Dudas resueltas:**
+  - *¿Cómo genero contraseñas para `.env`?* Con `openssl rand -hex 16`: 16 bytes al azar escritos en hexadecimal, es decir, 32 caracteres (0-9 y a-f). Sin símbolos no hay problemas con `$`, `#` o comillas al leer el fichero. PostgreSQL solo usa `POSTGRES_PASSWORD` la primera vez, al crear el volumen: cambiarla después en `.env` no cambia la de la base de datos.

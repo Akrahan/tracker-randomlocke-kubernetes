@@ -80,3 +80,30 @@
 - **Pruebas:** las de los subpasos.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación y documentación.
 - **Commit:** `docs: explain control loop and pod lifecycle with experiments`
+
+### [Subpaso 0.4.1: clúster de tres nodos]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** ninguno (clúster de ensayo, se destruye en el 0.4.4)
+- **Comandos:** `k3d cluster stop mi-cluster`, `k3d cluster create ensayo --servers 1 --agents 2 -p "127.0.0.1:8080:80@loadbalancer"`, `kubectl get nodes`, `curl -i http://localhost:8080`
+- **Justificación:** ensayo de lo que se montará en dev y pro: varios nodos y una sola entrada publicada en el `serverlb`, solo desde el propio PC.
+- **Pruebas:** 1 nodo `control-plane` y 2 agentes en `Ready`; solo el `serverlb` publica puertos; sin nada desplegado, `curl` recibe `404 page not found` de Traefik. Detectado: el puerto de la API se publica en `0.0.0.0`; en dev y pro se limitará a `127.0.0.1` con `--api-port`.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); explicación y revisión de las salidas.
+- **Commit:** irá en el del paso 0.4
+
+### [Paso 0.4: clúster de prueba]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `docs/`
+- **Comandos:** `docker stats --no-stream`, `k3d cluster delete ensayo`, `k3d cluster list`
+- **Justificación:** el ensayo se acorta: Service, PDB y vaciado de nodos se practicarán con la aplicación real (2.7, 3.3 y 3.5). Se conserva la medida de memoria, necesaria para decidir los nodos: 1 en dev y 3 en pro.
+- **Pruebas:** sin aplicación, el clúster de 3 nodos usaba unos 1,06 GB (616 MB el server, 237 y 194 MB los agents, 10 MB el `serverlb`). Tras borrarlo quedan 6,6 GB disponibles en WSL. No se ha medido con la aplicación ni con la monitorización.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); medida, borrado del clúster (a petición mía) y documentación.
+- **Commit:** `docs: close cluster rehearsal with memory figures and phase summary`
+
+### [Subpaso 1.1.1: PostgreSQL y Redis en local]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `compose.yaml`, `.env.example` (y `.env`, fuera de Git)
+- **Comandos:** `openssl rand -hex 16`, `docker compose config --quiet`, `docker compose up -d`, `docker compose ps`
+- **Justificación:** dependencias de la web para programar sin instalar nada. Sin puertos publicados, porque solo las usará la web por la red interna; contraseñas fuera de Git y obligatorias (`:?`).
+- **Pruebas:** `db` en estado `healthy` y consulta `select 1` correcta con contraseña por la red; Redis rechaza la conexión sin contraseña (`NOAUTH`) y responde `PONG` con ella.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); código explicado, revisión y comprobaciones.
+- **Commit:** irá en el del paso 1.1
