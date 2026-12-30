@@ -14,7 +14,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cp .env.example .env
-      - run: docker compose run --rm lint
+      - name: Lint del código de la web
+        run: docker compose run --rm lint
+      - name: Lint del chart
+        run: |
+          helm lint chart -f chart/values-dev.yaml
+          helm lint chart -f chart/values-pro.yaml
 
   tests:
     needs: lint
@@ -31,3 +36,52 @@ jobs:
       - name: Ver los registros si algo falla
         if: failure()
         run: docker compose logs --tail 50
+
+  build:
+    needs: tests
+    # Solo se publica lo que llega a main, no lo que está en revisión
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.publicar.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Entrar en el registro
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Construir y publicar las imágenes
+        id: publicar
+        run: |
+          TAG=${GITHUB_SHA::7}
+          for imagen in web:app sprites:scripts/sprites; do
+            nombre=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tracker-${imagen%%:*}
+            docker build -t "$nombre:$TAG" -t "$nombre:latest" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "${imagen#*:}"
+            docker push --all-tags "$nombre"
+          done
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Instrucciones para desplegar en local (simulado)
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          {
+            echo "## Desplegar la versión $TAG"
+            echo "GitHub no puede entrar en los clústeres de tu PC. Ejecuta en local:"
+            echo '```bash'
+            echo "git pull"
+            echo "make deploy ENV=dev TAG=$TAG"
+            echo "make test ENV=dev"
+            echo "make deploy ENV=pro TAG=$TAG"
+            echo "make test ENV=pro"
+            echo '```'
+            echo "Para volver a la versión anterior: make rollback ENV=pro"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
