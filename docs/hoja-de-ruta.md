@@ -15,7 +15,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Código de la web (30 dic.):** `main.py` se reparte en módulos (`config`, `basedatos`, `cache`, `carga_inicial`, `metricas` y `rutas/`), sin cambiar su comportamiento.
 - **Lint (30 dic.):** Ruff 0.17.8, solo comprobación, sin formateador.
 - **Tests en el pipeline (30 dic.):** con el mismo `compose.yaml` que en local, en lugar de `services:` de GitHub Actions, para no mantener dos configuraciones.
-- **Orden (30 dic.):** GitHub no asigna máquinas a los workflows del repositorio. El workflow está subido (1.5), pendiente de verlo en verde. Se adelanta la fase 2, que es local; el 1.6 se hará cuando Actions funcione.
+- **Orden (30 dic.):** GitHub tardó unas horas en asignar máquinas al repositorio nuevo, así que se adelantó la fase 2, que es local.
 - **Namespaces (30 dic.):** `tracker` y `monitoring` en cada clúster.
 - **Secretos (30 dic.):** `Secret` creado desde `.env.dev` / `.env.pro`, fuera de Git. En el 3.4 lo hará `make`.
 - **PostgreSQL (30 dic.):** StatefulSet de 1 réplica con PVC y Service normal: con uno *headless*, el DNS devuelve unos segundos la IP del pod borrado.
@@ -84,7 +84,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - [x] **1.2 Salud.** Separar `/livez` y `/status`.
 - [x] **1.3 Métricas.** `/metrics` con peticiones, errores y tiempos. Reparto de `main.py` en módulos.
 - [x] **1.4 Tests.** Salud, conexión a la base de datos y uso de Redis, además de los 51 de la P2.
-- [ ] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis. Comprobar que falla si un test falla.
+- [x] **1.5 Pipeline (1/2).** Teoría de GitHub Actions; lint y tests con PostgreSQL y Redis. Comprobar que falla si un test falla.
 - [ ] **1.6 Pipeline (2/2).** Build y push de la imagen, etiquetada con el commit y no solo con `latest`.
 
 ### Fase 2 · dev con YAML a mano (4 – 6 ene.)

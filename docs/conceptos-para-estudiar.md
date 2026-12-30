@@ -36,6 +36,7 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
   - [Prometheus, Grafana y el operator](#prometheus-grafana-y-el-operator)
   - [Alertas](#alertas)
+  - [Alertmanager](#alertmanager)
 - **Seguridad y configuración**
   - [ConfigMap y Secret](#configmap-y-secret)
 - **Desarrollo y automatización**
@@ -432,6 +433,8 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 - **Dónde y cómo se usa en mi proyecto:** `monitoring/values.yaml` y `chart/templates/monitorizacion.yaml`, en el namespace `monitoring` de cada clúster.
 - **Por qué así:** el enunciado recomienda Helm, y este chart trae todo integrado. Se apaga lo que no se usa por la memoria del PC.
 - **Pregunta de defensa:** añado una web nueva y Prometheus no la ve. ¿Qué dos sitios revisarías?
+- **Dudas resueltas:**
+  - *¿Cómo pruebo Prometheus?* Se abre un túnel con `kubectl --context k3d-dev -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090` y se entra en `localhost:9090`. En **Status → Target health** se ve a quién lee (`UP` o `DOWN`); en **Query** se hacen consultas, como `sum by (pod) (rate(http_peticiones_total[1m]))`; en **Alerts**, el estado de cada alerta.
 
 ### Alertas
 - **Qué es:** una consulta que Prometheus repite cada 15 s; si se cumple durante el tiempo de `for`, la alerta se activa.
@@ -440,6 +443,21 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 - **Dónde y cómo se usa en mi proyecto:** `FaltanReplicas` y `WebCaida`, en `chart/templates/monitorizacion.yaml`.
 - **Por qué así:** se compara con las réplicas **pedidas**, no con un número fijo, y sirve igual para dev y pro.
 - **Pregunta de defensa:** escalo la web a 0 a propósito. ¿Qué alerta salta y cuál no?
+- **Dudas resueltas:**
+  - *¿Cómo puede haber alertas si no se envían a nadie?* Son dos trabajos de dos programas. Prometheus evalúa la regla y cambia el estado de la alerta (`inactive`, `pending`, `firing`); ese estado se ve en su web (`/alerts`) y en el panel de Grafana, que cuenta las que están en `firing`. Enviarla es trabajo de Alertmanager, que aquí está apagado (`alertmanager.enabled: false` en `monitoring/values.yaml`). Si nadie mira, nadie se entera.
+  - *¿Qué haría falta para recibirlas?* Activar Alertmanager y configurarle un destino (*receiver*: correo, Telegram...) y una ruta (qué alertas van a cada destino), con el token en un Secret. Las reglas de alerta no cambian.
+
+### Alertmanager
+- **Qué es:** un programa aparte de Prometheus que recibe las alertas activas (`firing`) y las envía a personas.
+- **Para qué se usa:** agrupar varias alertas en un solo mensaje, no repetirlo continuamente, elegir a quién va cada una, silenciarlas durante un mantenimiento y avisar cuando se resuelven.
+- **Qué no hace / con qué se confunde:** no decide si hay un problema (eso lo hace Prometheus con las reglas) ni arregla nada.
+- **Cómo se configura:** en `monitoring/values.yaml`, bajo `alertmanager.config`. Tiene dos partes: `receivers` (los destinos: correo, Telegram...) y `route` (qué alertas van a cada destino y cada cuánto se repiten). El token va en un Secret, no en el fichero.
+- **Dónde y cómo se usa en mi proyecto:** no se usa: `alertmanager.enabled: false`. Las alertas se ven en Prometheus y Grafana.
+- **Por qué así:** el enunciado pide definir una alerta, no enviarla, y hay dos clústeres en un PC. El ahorro de memoria es pequeño; también se evita gestionar otra credencial. En producción real sí haría falta.
+- **Pregunta de defensa:** si Alertmanager se cae, ¿deja Prometheus de detectar problemas?
+- **Dudas resueltas:**
+  - *¿Pide el enunciado que la alerta llegue a Telegram?* No. Pide «definir al menos una alerta relacionada con el correcto funcionamiento del sistema». Enviarla sería una mejora voluntaria.
+  - *¿Cómo se prueba una alerta?* Provocando el fallo: con `kubectl -n tracker scale statefulset db --replicas=0`, `/status` da 503, las webs dejan de estar listas y saltan `WebCaida` y `FaltanReplicas`. Con `--replicas=1` vuelve la base de datos y se resuelven. Los datos no se pierden, porque están en el volumen y no en el pod.
 
 ## Seguridad y configuración
 

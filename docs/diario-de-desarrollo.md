@@ -254,3 +254,13 @@
 - **Tropiezo:** con 384 MiB, Grafana se reiniciaba sin parar y cargaba todo el equipo. Se subió a 768 MiB y se quitaron los complementos de serie.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los valores, el panel y las alertas, los desplegó y los probó, a petición mía.
 - **Commit:** `feat: add Prometheus and Grafana with trimmed values`, `feat: add application dashboard and replica alerts` y `docs: document monitoring and memory limits`
+
+### [Paso 1.5: pipeline con lint y tests, en verde]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `.github/workflows/ci.yaml`
+- **Comandos:** `git push`; localmente, `docker compose run --rm tests`
+- **Justificación:** cada `push` pasa el lint y, si va bien, los tests con PostgreSQL y Redis. Un fallo corta el resto.
+- **Pruebas:** nueve ejecuciones en verde en GitHub. Con un test que no se cumple, el comando termina con un código distinto de 0, que es lo que hace fallar el paso.
+- **Tropiezo:** las ejecuciones estuvieron horas en cola y arrancaron solas; no se conoce la causa.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el workflow y revisó los resultados, a petición mía.
+- **Commit:** ya incluido en los anteriores.
