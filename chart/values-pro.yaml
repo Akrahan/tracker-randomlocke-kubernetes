@@ -1,0 +1,7 @@
+dominio: app.pro.localhost
+
+web:
+  replicas: 4
+
+redis:
+  enabled: true

@@ -23,6 +23,9 @@ spec:
       labels:
         app: db
     spec:
+      # El disco está en un nodo: se fija al server para que no dependa de los agents
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}

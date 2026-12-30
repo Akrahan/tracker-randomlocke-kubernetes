@@ -30,6 +30,32 @@ spec:
         # Si cambia el ConfigMap, cambia este resumen y los pods se renuevan
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      # Reparte las webs entre los nodos
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: web
+          matchLabelKeys: ["pod-template-hash"]
+      # Si cae un nodo, sus webs se crean en otro a los 30 s (por defecto, 5 minutos)
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      # Si un servidor DNS no contesta, prueba con otro al segundo (por defecto, 5 s)
+      dnsConfig:
+        options:
+          - name: timeout
+            value: "1"
+          - name: attempts
+            value: "3"
       containers:
         - name: web
           image: "{{ .Values.web.image }}:{{ .Values.web.tag }}"
@@ -41,6 +67,10 @@ spec:
                 name: web-config
             - secretRef:
                 name: credenciales-db
+            {{- if .Values.redis.enabled }}
+            - secretRef:
+                name: credenciales-redis
+            {{- end }}
           lifecycle:
             preStop:
               # Sigue atendiendo mientras el Service y Traefik dejan de enviarle peticiones

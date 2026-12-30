@@ -1,7 +1,18 @@
+# Si un pod no contesta (su nodo acaba de caer), Traefik prueba con otro
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: reintentar
+spec:
+  retry:
+    attempts: 3
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: tracker
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-reintentar@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
