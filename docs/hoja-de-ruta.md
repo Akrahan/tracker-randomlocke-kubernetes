@@ -19,6 +19,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Namespaces (30 dic.):** `tracker` y `monitoring` en cada clúster.
 - **Secretos (30 dic.):** `Secret` creado desde `.env.dev` / `.env.pro`, fuera de Git. En el 3.4 lo hará `make`.
 - **PostgreSQL (30 dic.):** StatefulSet de 1 réplica con PVC y Service normal: con uno *headless*, el DNS devuelve unos segundos la IP del pod borrado.
+- **Web (30 dic.):** Deployment con las tres probes; tablas y catálogos con un Job. Hasta tener el registro (1.6), la imagen `tracker-web:0.1.0` se carga con `k3d image import`.
 - **Modo de trabajo:** tutor, como en las anteriores. Ver `CLAUDE.md`.
 
 ## Propuestas (se confirman en su paso)
@@ -26,7 +27,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 | Tema | Propuesta | Por qué | Alternativas | Paso |
 |---|---|---|---|---|
 | Puertos del PC | dev 8080, pro 8081 | Dos clústeres no pueden abrir el mismo; los de la P2 eran 8100 y 8200 | 80 en uno solo | 0.4 |
-| Web | `Deployment` | No guarda estado: cualquier réplica sirve | `StatefulSet` | 2.4 |
 | PostgreSQL y MinIO | `StatefulSet` de 1 réplica + PVC | Identidad y disco estables | `Deployment` + PVC | 2.3 |
 | Redis | `Deployment` de 1 réplica, solo en pro, sin disco | Es una caché: si se pierde, la web lee de PostgreSQL | `StatefulSet` | 3.3 |
 | Tablas y dibujos | `Job` | Tarea que termina, una vez, no una por réplica | `initContainer` en la web | 2.4 / 2.5 |
@@ -43,7 +43,6 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 | Riesgo | Qué haremos |
 |---|---|
 | **Memoria:** el PC tiene 16 GB y WSL ve unos 7 GB, para dos clústeres con monitorización | Medir en el 0.4 y tras cada fase. Si no cabe: ampliar WSL (`.wslconfig`), recortar la monitorización de dev o reducir nodos. Contenedores de la P2 parados |
-| **Imagen de MinIO:** la de la P2 (Chainguard, fijada por huella) puede no poder descargarse ya | Comprobarlo en el 2.3; si sigue en el Docker local, `k3d image import` |
 | **Nombres `*.localhost`:** Windows y WSL tienen cada uno su fichero `hosts` | Añadir las líneas en los dos y probar con navegador y `curl` |
 | **Dudas sobre el enunciado** | Preguntar al profesor o revisar las grabaciones de clase (paso 0.1) |
 
@@ -87,7 +86,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - [x] **2.1 Clúster de dev y namespaces.** Contextos de `kubectl`, etiquetas y selectores.
 - [x] **2.2 ConfigMap y Secret.** Qué protege un Secret y qué no.
 - [x] **2.3 PostgreSQL.** StatefulSet, Service, PV, PVC y StorageClass. Borrar el pod y comprobar los datos.
-- [ ] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
+- [x] **2.4 Web.** Job de la base de datos, Deployment con 2 réplicas, las tres probes, `requests` y `limits`, y Service.
 - [ ] **2.5 MinIO.** StatefulSet, Service y Job de los dibujos.
 - [ ] **2.6 Ingress.** `app.dev.localhost`, `/etc/hosts` y el camino completo de una petición.
 - [ ] **2.7 Romper cosas a propósito.** `ImagePullBackOff`, `CrashLoopBackOff`, `Pending`, `OOMKilled`, selector equivocado y readiness fallida: síntoma, comando y causa.
@@ -131,3 +130,5 @@ Se completa en cada fase.
 | Contraseñas, fuera del repositorio | `.gitignore` → `.env.*`; solo se sube `.env.dev.example` | `kubectl describe secret`: se ve el tamaño, no el valor |
 | Memoria de PostgreSQL | `k8s/postgres.yaml` → `limits` | `kubectl describe pod db-0` |
 | PostgreSQL, solo accesible dentro del clúster | `k8s/postgres.yaml` → Service sin puerto publicado | `kubectl get svc`: tipo `ClusterIP`, sin IP externa |
+| Memoria de la web, y sin permisos de administrador | `k8s/web.yaml` → `limits` y `securityContext` | `kubectl describe deploy web`; `kubectl exec deploy/web -- id` |
+| Tráfico solo a webs listas | `k8s/web.yaml` → `readinessProbe` | Parar PostgreSQL: `0/1`, sin reinicios |

@@ -1,5 +1,7 @@
 # Conceptos para estudiar: Práctica 3
 
+Cada concepto por separado. Para ver cómo encajan con el código del proyecto, empezar por [guia-kubernetes.md](guia-kubernetes.md).
+
 ## Índice
 
 - **Arquitectura de Kubernetes**
@@ -12,14 +14,19 @@
   - [De `kubectl apply` al pod en marcha](#de-kubectl-apply-al-pod-en-marcha)
   - [Leer `kubectl describe pod`](#leer-kubectl-describe-pod)
   - [Namespaces](#namespaces)
+  - [Deployment y ReplicaSet](#deployment-y-replicaset)
+  - [Job](#job)
+  - [Requests y limits](#requests-y-limits)
 - **Alta disponibilidad**
   - [Vivo y listo: liveness y readiness](#vivo-y-listo-liveness-y-readiness)
 - **Red**
   - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
+  - [Service](#service)
 - **Almacenamiento**
   - [StatefulSet](#statefulset)
   - [Volúmenes: PVC, PV y StorageClass](#volúmenes-pvc-pv-y-storageclass)
+  - [MinIO: almacenamiento de objetos](#minio-almacenamiento-de-objetos)
 - **Monitorización**
   - [Métricas de la aplicación](#métricas-de-la-aplicación)
 - **Seguridad y configuración**
@@ -193,6 +200,30 @@
 - **Por qué así:** el enunciado pide no usar `default`. dev y pro se separan con dos **clústeres**, no con namespaces: así un fallo o una prueba en dev no afecta a pro.
 - **Pregunta de defensa:** ¿qué diferencia hay entre separar dev y pro con namespaces o con clústeres?
 
+### Deployment y ReplicaSet
+- **Qué es:** el Deployment gestiona versiones de una aplicación sin estado; el ReplicaSet que crea mantiene el número de pods.
+- **Para qué se usa:** tener varias copias iguales, reponerlas y actualizarlas sin corte.
+- **Qué no hace / con qué se confunde:** no reparte tráfico (lo hace el Service) ni reinicia contenedores (lo hace el kubelet). No conserva nombre ni disco de cada pod: para eso está el StatefulSet.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/web.yaml`, 2 réplicas en dev. En `web-97c44d678-5tddj`: Deployment, ReplicaSet y pod.
+- **Por qué así:** la web guarda todo en PostgreSQL, así que cualquier copia sirve.
+- **Pregunta de defensa:** borro el ReplicaSet de la web. ¿Qué pasa?
+
+### Job
+- **Qué es:** un controlador para tareas que terminan. Reintenta hasta que acaban bien o se llega a `backoffLimit`.
+- **Para qué se usa:** migraciones, cargas de datos, copias. Con horario, CronJob.
+- **Qué no hace / con qué se confunde:** no se puede modificar una vez creado: hay que borrarlo y volver a crearlo. No obliga a nadie a esperar: la web puede arrancar antes de que termine. Su pod acaba en `Completed` y `0/1`, que es lo correcto.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/job-db.yaml` crea las tablas y carga los catálogos, con la misma imagen que la web y otro comando.
+- **Por qué así:** se hace una vez, no una por réplica. Alternativa: un `initContainer`, que se ejecutaría en cada pod.
+- **Pregunta de defensa:** ¿por qué no sirve un Deployment para una tarea que termina?
+
+### Requests y limits
+- **Qué es:** lo que se reserva para un contenedor (`requests`) y lo máximo que puede usar (`limits`).
+- **Para qué se usa:** que el scheduler sepa si un pod cabe y que ninguno deje sin memoria a los demás.
+- **Qué no hace / con qué se confunde:** el scheduler mira lo **reservado**, no lo que se usa: un nodo casi parado puede estar «lleno». Pasarse de memoria mata el contenedor (`OOMKilled`); pasarse de CPU solo lo frena.
+- **Dónde y cómo se usa en mi proyecto:** la web usa unos 50 MiB, con 128 reservados y 256 de máximo; PostgreSQL, unos 20 MiB sin carga, con los mismos valores.
+- **Por qué así:** sin límite de CPU, para que pueda usar la que sobra; con límite de memoria, para que una fuga no afecte al resto.
+- **Pregunta de defensa:** un pod está en `Pending` por falta de memoria, pero el nodo usa solo el 30 %. ¿Cómo es posible?
+
 ## Alta disponibilidad
 
 ### Vivo y listo: liveness y readiness
@@ -202,6 +233,8 @@
 |---|---|---|
 | **Liveness** | ¿El proceso está bloqueado? | El kubelet **reinicia** el contenedor |
 | **Readiness** | ¿Puede atender peticiones ahora? | El pod **deja de recibir tráfico**, sin reiniciarse |
+
+Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da tiempo a arrancar a las aplicaciones lentas.
 
 - **Para qué se usa:** reiniciar solo lo que se arregla reiniciando, y no enviar peticiones a quien no puede atenderlas.
 - **Qué no hace / con qué se confunde:** la readiness no repara nada: espera a que el pod se recupere. La liveness no debe comprobar dependencias externas (base de datos, Redis).
@@ -243,6 +276,21 @@
 - **Dónde y cómo se usa en mi proyecto:** k3s lo instala de serie con Helm, como pod en el namespace `kube-system`. Recorrido: PC → `serverlb` → nodo → Traefik → pod de la web. Hará el papel que tenía Nginx en la Práctica 2.
 - **Por qué así:** ya viene instalado. Alternativa: otro controlador, desactivando Traefik al crear el clúster.
 - **Pregunta de defensa:** el pod de Traefik está caído, pero los de la web están sanos. ¿Qué ve el usuario? ¿Funcionaría un `port-forward`?
+
+### Service
+- **Qué es:** una IP y un nombre fijos para un grupo de pods, elegidos por etiqueta.
+- **Para qué se usa:** los pods cambian de IP al reponerse; quien los llama usa siempre el mismo nombre.
+
+| Tipo | Accesible desde |
+|---|---|
+| **ClusterIP** (por defecto) | Dentro del clúster |
+| **NodePort** | Un puerto alto en cada nodo |
+| **LoadBalancer** | Fuera, con un balanceador externo |
+
+- **Qué no hace / con qué se confunde:** no es un proceso ni un pod: son reglas de red que mantiene kube-proxy. No mira dominios ni rutas (eso es el Ingress). No comprueba la salud: usa el resultado de la readiness. Si el selector no coincide con ningún pod, no da error: se queda sin destinos.
+- **Dónde y cómo se usa en mi proyecto:** `web` (80 → 8000) y `db` (5432), los dos ClusterIP.
+- **Por qué así:** nada se expone directamente; al exterior solo se llega por el Ingress.
+- **Pregunta de defensa:** los pods están listos y el Service no responde. ¿Qué dos campos revisarías?
 
 ## Almacenamiento
 
@@ -291,6 +339,20 @@
 - **Dónde y cómo se usa en mi proyecto:** `volumeClaimTemplates` de `k8s/postgres.yaml` crea el PVC `datos-db-0`.
 - **Por qué así:** el disco se crea solo al pedirlo (aprovisionamiento dinámico), sin definir PV a mano.
 - **Pregunta de defensa:** un PVC se queda en `Pending`. ¿Qué mirarías?
+
+### MinIO: almacenamiento de objetos
+- **Qué es:** un servidor que guarda ficheros (*objetos*) en *buckets* y los sirve por HTTP con la misma API que Amazon S3.
+- **Para qué se usa:** los ficheros estáticos no pasan por la web ni van dentro de su imagen.
+
+| | Volumen (PVC) | Objetos (MinIO) |
+|---|---|---|
+| Se accede | Como una carpeta, montado en el pod | Por HTTP, desde cualquier sitio |
+| Lo comparten varios pods | Con `ReadWriteOnce`, solo en un nodo | Sí, sin límite |
+
+- **Qué no hace / con qué se confunde:** MinIO **no sustituye** al PVC: guarda sus objetos en uno. No es una base de datos ni una caché.
+- **Dónde y cómo se usa en mi proyecto:** `k8s/minio.yaml` y `k8s/job-sprites.yaml`. El Job crea el bucket `sprites` y sube 2050 dibujos. La ruta `/sprites/25.png` es «bucket/clave», así que el Ingress la podrá enviar a MinIO sin cambiarla.
+- **Por qué así:** el bucket permite **leer** un dibujo sin contraseña, pero no listar, subir ni borrar. Las credenciales van en su propio Secret, que la web no recibe porque no lo necesita (mínimo privilegio). La imagen es la de Chainguard, fijada por huella (`@sha256:`), que siempre es exactamente la misma.
+- **Pregunta de defensa:** ¿por qué los dibujos no van dentro de la imagen de la web?
 
 ## Monitorización
 

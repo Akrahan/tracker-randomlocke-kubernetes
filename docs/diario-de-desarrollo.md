@@ -197,3 +197,12 @@
 - **Pruebas:** `db-0` listo y PVC `datos-db-0` en `Bound`. Se guardó un dato en una tabla de prueba y se borró el pod: volvió con el mismo nombre, otra IP (10.42.0.18 → 10.42.0.19) y el dato intacto. Tabla de prueba eliminada.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el manifiesto, lo desplegó y lo probó a petición mía.
 - **Commit:** `feat: add PostgreSQL StatefulSet with persistent storage`
+
+### [Paso 2.4: web en dev]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `k8s/job-db.yaml`, `k8s/web.yaml`, `docs/guia-kubernetes.md`
+- **Comandos:** `docker build -t tracker-web:0.1.0 app`, `k3d image import tracker-web:0.1.0 -c dev`, `kubectl apply -f k8s/job-db.yaml`, `kubectl wait --for=condition=complete job/preparar-db`, `kubectl apply -f k8s/web.yaml`, `kubectl rollout status deploy/web`
+- **Justificación:** 2 réplicas, como pide el enunciado para dev. La base de datos la prepara un Job una sola vez. `/livez` decide los reinicios y `/status`, el tráfico.
+- **Pruebas:** Job completado en 5 s. Desde un pod temporal del clúster: 54 tests superados y 1 omitido (Redis, que dev no lleva); 20 peticiones repartidas 10 y 10. Al borrar una web, 20 de 20 peticiones respondidas y pod repuesto. Sin PostgreSQL, las dos webs en `0/1` a los 16 s, con 0 reinicios, y recuperadas 4 s después de que volviera. Con el selector del Service cambiado, pods sanos y conexión rechazada.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los manifiestos y la guía de estudio, desplegó y probó, a petición mía.
+- **Commit:** `feat: deploy web with two replicas, health probes and database job`

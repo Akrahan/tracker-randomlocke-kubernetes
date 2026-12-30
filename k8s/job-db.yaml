@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: preparar-db
+  namespace: tracker
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app: preparar-db
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: preparar-db
+          image: tracker-web:0.1.0
+          command: ["python", "preparar_db.py"]
+          envFrom:
+            - configMapRef:
+                name: web-config
+            - secretRef:
+                name: credenciales-db
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

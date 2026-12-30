@@ -1,0 +1,377 @@
+# Guía de estudio: Kubernetes explicado con mi proyecto
+
+Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
+
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.4 (dev con PostgreSQL y la web).
+
+1. [La idea en un minuto](#1-la-idea-en-un-minuto)
+2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
+3. [Quién hace cada cosa dentro del clúster](#3-quién-hace-cada-cosa-dentro-del-clúster)
+4. [Mapa de lo que hay montado](#4-mapa-de-lo-que-hay-montado)
+5. [Cómo se lee un fichero de Kubernetes](#5-cómo-se-lee-un-fichero-de-kubernetes)
+6. [El código, fichero a fichero](#6-el-código-fichero-a-fichero)
+7. [La aplicación: qué partes usa Kubernetes](#7-la-aplicación-qué-partes-usa-kubernetes)
+8. [El viaje de una petición](#8-el-viaje-de-una-petición)
+9. [Qué pasa cuando algo falla](#9-qué-pasa-cuando-algo-falla)
+10. [Cómo investigar un problema](#10-cómo-investigar-un-problema)
+11. [Confusiones frecuentes](#11-confusiones-frecuentes)
+12. [Comandos para practicar](#12-comandos-para-practicar)
+13. [Preguntas para comprobar que lo entiendo](#13-preguntas-para-comprobar-que-lo-entiendo)
+
+---
+
+## 1. La idea en un minuto
+
+A Kubernetes no se le dan órdenes («arranca esto»). Se le describe **cómo debe estar todo** («quiero 2 webs») y él trabaja sin parar para que la realidad coincida.
+
+> **Estado deseado** (lo que escribo) → **comparar** → **estado real** (lo que hay) → **corregir la diferencia** → volver a comparar
+
+Si pido 2 webs y borro una, hay 1. La diferencia es 1, así que crea otra. Nadie le avisa: lo ve al comparar. Esto se llama **ciclo de control**, y explica casi todo lo demás.
+
+## 2. Qué problema resuelve Kubernetes
+
+| Necesidad | Con Docker Compose | Con Kubernetes |
+|---|---|---|
+| Un contenedor se cae | `restart` lo reinicia, en la misma máquina | Lo reinicia, y si se pierde el pod crea otro |
+| La máquina se apaga | Se cae todo | Los pods se crean en otro nodo |
+| Repartir entre varias copias | Hay que montar un balanceador (en la P2, Nginx) | Lo hace el Service |
+| No enviar tráfico a quien no está listo | Hay que configurarlo aparte | Lo hace la readiness |
+| Actualizar sin cortes | A mano | Lo hace el Deployment |
+
+En la Práctica 2, Terraform creaba los contenedores **cuando yo lo ejecutaba**. Si después se borraba uno, seguía borrado hasta el siguiente `apply`. Kubernetes vigila siempre.
+
+## 3. Quién hace cada cosa dentro del clúster
+
+| Componente | Su trabajo | Comparación |
+|---|---|---|
+| **API server** | Única puerta de entrada. Todos hablan con él | La recepción |
+| **etcd** (en k3s, SQLite) | Guarda el estado deseado y el real | El archivo |
+| **controller-manager** | Compara y corrige: crea los pods que faltan | El encargado |
+| **scheduler** | Elige en qué nodo va cada pod nuevo | Quien asigna mesa |
+| **kubelet** (uno por nodo) | Arranca los contenedores y ejecuta las probes | El operario |
+| **kube-proxy** (uno por nodo) | Hace que la IP de un Service lleve a un pod | El cartel que desvía |
+
+**Lo que pasa con `kubectl apply -f k8s/web.yaml`:**
+
+1. `kubectl` envía el fichero al **API server**, que lo valida y lo guarda.
+2. El **controller-manager** ve un Deployment nuevo y crea un ReplicaSet; después ve que faltan 2 pods y los crea. Aún no tienen nodo.
+3. El **scheduler** les asigna un nodo con sitio.
+4. El **kubelet** de ese nodo arranca los contenedores y empieza a comprobar su salud.
+5. Cuando la readiness da bien, la IP del pod entra en la lista del Service y empieza a recibir tráfico.
+
+Saber en qué punto se ha parado dice dónde está el fallo: `Pending` es el paso 3; `ImagePullBackOff`, el 4; `Running` pero `0/1`, el 5.
+
+## 4. Mapa de lo que hay montado
+
+```mermaid
+flowchart TB
+  PC["Mi PC: localhost:8080"] --> LB["serverlb<br/>(contenedor de k3d, fuera de Kubernetes)"]
+  subgraph dev["Clúster dev: 1 nodo"]
+    LB --> TR["Traefik<br/>(kube-system)"]
+    TR -. "falta el Ingress (paso 2.6)" .-> SW
+    subgraph tracker["namespace tracker"]
+      SW["Service web :80"] --> W1["pod web 1 :8000"]
+      SW --> W2["pod web 2 :8000"]
+      W1 --> SD["Service db :5432"]
+      W2 --> SD
+      SD --> DB["pod db-0"]
+      DB --- PVC[("PVC datos-db-0")]
+      JOB["Job preparar-db<br/>(una vez)"] --> SD
+      CM["ConfigMap web-config"] -.-> W1 & W2 & JOB & DB
+      SEC["Secret credenciales-db"] -.-> W1 & W2 & JOB & DB
+    end
+  end
+```
+
+Ahora mismo, desde el navegador `localhost:8080` da el 404 de Traefik: la web funciona, pero solo dentro del clúster. Falta la regla que la conecta con el exterior.
+
+**Orden de creación, y por qué:** clúster → namespaces → ConfigMap y Secret → PostgreSQL → Job → web. Cada pieza necesita la anterior. Si se aplicara todo a la vez, Kubernetes no fallaría del todo: reintentaría hasta que las piezas estuvieran.
+
+## 5. Cómo se lee un fichero de Kubernetes
+
+Todos tienen las mismas cuatro partes:
+
+```yaml
+apiVersion: apps/v1     # versión de la API que define este tipo de recurso
+kind: Deployment        # qué es
+metadata:               # cómo se llama y en qué namespace está
+  name: web
+  namespace: tracker
+spec:                   # qué quiero (estado deseado)
+  replicas: 2
+```
+
+El `status` (lo que hay de verdad) lo escribe Kubernetes, no yo. ConfigMap y Secret llevan `data` en vez de `spec`.
+
+### Las etiquetas: el pegamento
+
+Los recursos **no se conocen por su nombre**, sino por etiquetas (*labels*). En `k8s/web.yaml`, `app: web` aparece tres veces:
+
+| Dónde | Qué dice |
+|---|---|
+| Deployment → `spec.selector.matchLabels` | «Mis pods son los que llevan `app: web`» |
+| Deployment → `spec.template.metadata.labels` | «A cada pod que cree le pongo `app: web`» |
+| Service → `spec.selector` | «Envío el tráfico a los pods con `app: web`» |
+
+- Si las dos primeras no coinciden, la API rechaza el Deployment.
+- Si la tercera no coincide, **nadie avisa**: los pods van bien, pero el Service no tiene a quién enviar. Es uno de los fallos más típicos.
+
+## 6. El código, fichero a fichero
+
+### 6.1 `clusters/dev.yaml`: el clúster
+
+Lo lee **k3d**, no Kubernetes: no se usa con `kubectl apply`.
+
+| Línea | Qué hace |
+|---|---|
+| `servers: 1`, `agents: 0` | Un solo nodo, que manda y también ejecuta pods |
+| `image: rancher/k3s:v1.35.5-k3s1` | Versión de Kubernetes, fijada |
+| `kubeAPI` → `hostIP: "127.0.0.1"`, `hostPort: "6550"` | Por aquí entra `kubectl`, solo desde mi PC |
+| `127.0.0.1:8080:80` con `loadbalancer` | El 8080 del PC llega al 80 del clúster, donde escucha Traefik |
+
+### 6.2 `k8s/namespaces.yaml`: las divisiones
+
+Crea `tracker` y `monitoring`. Un namespace separa nombres, permisos y borrado. **No aísla la red**: un pod de `monitoring` puede hablar con `web.tracker`. Hará falta para que Prometheus lea las métricas.
+
+### 6.3 `k8s/configmap.yaml`: la configuración visible
+
+```yaml
+data:
+  DB_HOST: db                 # el nombre del Service de PostgreSQL
+  POSTGRES_DB: tracker
+  CACHE_ENABLED: "false"      # dev no lleva Redis
+  INICIALIZAR_DB: "false"     # las tablas las crea el Job, no cada web
+```
+
+- `DB_HOST: db` funciona porque el DNS del clúster (CoreDNS) traduce el nombre de un Service a su IP.
+- Las comillas de `"false"` son obligatorias: un ConfigMap solo guarda texto, y sin ellas YAML entiende un booleano.
+
+### 6.4 El Secret `credenciales-db`
+
+No tiene YAML en el repositorio. Se crea con:
+
+```bash
+kubectl -n tracker create secret generic credenciales-db --from-env-file=.env.dev
+```
+
+- `.env.dev` no se sube a Git; se sube la plantilla `.env.dev.example`.
+- **Un Secret no está cifrado.** Va en base64, que se deshace con un comando. Lo que aporta es tener las contraseñas separadas y poder limitar quién las lee.
+
+### 6.5 `k8s/postgres.yaml`: la base de datos
+
+**StatefulSet y no Deployment** porque el pod tiene que recuperar siempre el mismo nombre (`db-0`) y el mismo disco.
+
+| Línea | Qué hace |
+|---|---|
+| `envFrom` → `secretRef` | Carga como variables todo lo que hay en el Secret |
+| `env` → `configMapKeyRef` | Coge una sola clave del ConfigMap |
+| `volumeClaimTemplates` | Pide un disco de 1 GiB para cada pod |
+| `volumeMounts` | Lo coloca en la carpeta donde PostgreSQL guarda los datos |
+| `readinessProbe` → `exec` | Ejecuta `pg_isready` dentro del contenedor cada 5 s |
+
+**Las tres piezas del disco:** el **PVC** es la petición («quiero 1 GiB»), el **PV** es el disco concreto y la **StorageClass** (`local-path`) es quien lo crea.
+
+**Límite conocido:** hay una sola réplica, así que PostgreSQL es un **punto único de fallo**. Subir a 3 no lo arregla: serían tres bases de datos independientes, porque el StatefulSet no copia los datos entre ellas.
+
+### 6.6 `k8s/job-db.yaml`: preparar la base de datos
+
+Un **Job** ejecuta una tarea **que termina**. Un Deployment la volvería a arrancar una y otra vez, porque espera que sus pods sigan en marcha.
+
+| Línea | Qué hace |
+|---|---|
+| `command: ["python", "preparar_db.py"]` | Misma imagen que la web, con otro comando |
+| `restartPolicy: OnFailure` | Si falla, reinicia el contenedor; si termina bien, no |
+| `backoffLimit: 4` | Tras 4 reintentos se da por fallido |
+
+- **Por qué no lo hace cada web al arrancar:** con 2 réplicas lo harían las dos a la vez, y también cada vez que se repusiera un pod.
+- El pod queda en `Completed`, `0/1`. **Es lo correcto**, no un error.
+- El contenido de un Job no se puede modificar. Para repetirlo: `kubectl -n tracker delete job preparar-db` y otro `apply`. Es seguro: si los datos ya existen, los actualiza.
+
+### 6.7 `k8s/web.yaml`: la web
+
+**El Service:**
+
+```yaml
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80            # en el que escucha el Service
+      targetPort: http    # el puerto del pod llamado «http» (8000)
+```
+
+Da una IP y un nombre (`web`) que no cambian, aunque los pods sí cambien. El Service **no es un programa ni un pod**: son reglas de red en cada nodo.
+
+**El Deployment**, por partes:
+
+- `replicas: 2`: lo que pide el enunciado para dev. En pro serán 4.
+- `image: tracker-web:0.1.0`: con etiqueta de versión, no `latest`. Así se sabe qué hay desplegado y se puede volver atrás. La imagen se construye en el PC y se carga con `k3d image import`, porque el clúster no ve las imágenes de mi Docker.
+- `envFrom`: el ConfigMap y el Secret llegan como variables, que lee `app/config.py`. **Se leen al arrancar**: si cambian, hay que reiniciar los pods con `kubectl rollout restart`.
+
+**Las tres probes:**
+
+| Probe | Pregunta | Ruta | Si falla |
+|---|---|---|---|
+| `startupProbe` | ¿Ha arrancado ya? | `/livez` | Tras 30 intentos (60 s), reinicia. Hasta que pasa, las otras dos esperan |
+| `livenessProbe` | ¿Sigue vivo? | `/livez` | Tras 3 fallos, **reinicia** el contenedor |
+| `readinessProbe` | ¿Puede atender? | `/status` | Tras 3 fallos, **deja de recibir tráfico**, sin reiniciarse |
+
+`/livez` no mira PostgreSQL a propósito. Si lo hiciera, una caída de la base de datos reiniciaría todas las webs sin arreglar nada.
+
+**Los recursos:**
+
+| | Qué es | Quién lo usa | Si se supera |
+|---|---|---|---|
+| `requests` | Lo reservado | El scheduler, para elegir nodo | No pasa nada |
+| `limits` (memoria) | El máximo | El sistema, mientras funciona | Mata el contenedor: `OOMKilled` |
+| `limits` (CPU) | El máximo | El sistema | Lo frena, no lo mata. Aquí no se ha puesto |
+
+La web usa unos 50 MiB; tiene 128 reservados y un máximo de 256.
+
+**La seguridad:** `runAsNonRoot` y `runAsUser: 10001` hacen que no se ejecute como administrador. `allowPrivilegeEscalation: false` impide que consiga más permisos después.
+
+**Deployment → ReplicaSet → pod.** El nombre `web-97c44d678-5tddj` lo cuenta: `web` es el Deployment, `97c44d678` el ReplicaSet y `5tddj` el pod. El ReplicaSet mantiene el número; el Deployment crea un ReplicaSet nuevo en cada versión, y así puede volver al anterior.
+
+## 7. La aplicación: qué partes usa Kubernetes
+
+| Fichero en `app/` | Lo usa |
+|---|---|
+| `config.py` | ConfigMap y Secret: lee las variables de entorno |
+| `rutas/salud.py` | Las probes: `/livez` y `/status` |
+| `preparar_db.py` y `carga_inicial.py` | El Job |
+| `metricas.py` | Prometheus, en la fase 4 |
+| `cache.py` | Redis, solo en pro |
+| `main.py` | Crea la aplicación y une las piezas |
+| `Dockerfile` | Construye la imagen que ejecutan el Deployment y el Job |
+
+**Por qué la web puede tener varias copias:** no guarda nada en su memoria ni en su disco que otra necesite. Todo está en PostgreSQL. Eso es una aplicación **sin estado** (*stateless*), y es lo que permite escalarla y borrar cualquier pod.
+
+**En local y en el pipeline**, `compose.yaml` arranca lo mismo sin Kubernetes, para programar y pasar los tests. GitHub Actions ejecuta el lint y los tests en cada `push`. No despliega: sus máquinas no pueden entrar en el clúster de mi PC.
+
+## 8. El viaje de una petición
+
+**Hoy, dentro del clúster:** un pod pide `http://web/runs`.
+
+1. **DNS:** CoreDNS traduce `web` a la IP del Service.
+2. **Service:** las reglas de red eligen uno de los pods listos y cambian la dirección a la suya, puerto 8000.
+3. **Web:** FastAPI recibe la petición y necesita datos.
+4. **PostgreSQL:** se conecta a `db`, que es otro Service, y este lleva a `db-0`.
+5. La respuesta vuelve por el mismo camino.
+
+**Cuando esté el Ingress**, delante habrá tres saltos más: navegador → `serverlb` → Traefik, que mira el dominio y elige el Service.
+
+**Reparto comprobado:** de 20 peticiones, 10 fueron a cada web. No siempre sale tan exacto (en otra tanda, 7 y 13), porque el Service elige al azar, no por turnos.
+
+## 9. Qué pasa cuando algo falla
+
+Todo esto se ha provocado en mi clúster de dev.
+
+### Borro una web
+
+| | Resultado |
+|---|---|
+| 20 peticiones justo después | Las 20 respondidas por la otra web |
+| 6 segundos después | Otra vez 2 pods; el nuevo tiene otro nombre |
+
+**Quién lo arregla:** el ReplicaSet, al ver 1 pod cuando quiere 2. Con una sola réplica habría habido un corte.
+
+### Borro PostgreSQL (`db-0`)
+
+Vuelve con el **mismo nombre**, otra IP y **los mismos datos**, porque el disco es del PVC y no del pod. Durante unos segundos no hay base de datos: es el punto único de fallo.
+
+### Apago PostgreSQL del todo (`replicas: 0`)
+
+| | Con PostgreSQL | Sin PostgreSQL (a los 16 s) | Al volver (4 s) |
+|---|---|---|---|
+| Webs | `1/1 Running` | `0/1 Running` | `1/1 Running` |
+| Reinicios | 0 | **0** | **0** |
+| `/livez`, directo al pod | 200 | 200 | 200 |
+| `/status`, directo al pod | 200 | 503 | 200 |
+| A través del Service | Funciona | Conexión rechazada | Funciona |
+
+**Lo importante:** las webs salen del reparto, pero **no se reinician**, y se recuperan solas. Si la liveness usara `/status`, se habrían reiniciado sin arreglar nada.
+
+**El precio:** sin PostgreSQL no queda ninguna web en el Service, así que tampoco se ve la portada. Se acepta porque sin base de datos la aplicación no sirve de nada.
+
+### Rompo el selector del Service
+
+Se cambia `app: web` por `app: otra`:
+
+| | Resultado |
+|---|---|
+| Pods | `1/1 Running`: están perfectamente |
+| EndpointSlice | `<unset>`: vacío |
+| Petición a `http://web` | Conexión rechazada |
+
+No hay ningún error en los pods ni en sus registros. **La pista está en la lista de destinos del Service.** Se arregla con otro `kubectl apply -f k8s/web.yaml`, que devuelve el estado escrito en el fichero.
+
+## 10. Cómo investigar un problema
+
+De fuera hacia dentro, siempre en este orden:
+
+1. `kubectl -n tracker get pods`: ¿están `Running` y `1/1`?
+2. `kubectl -n tracker describe pod <pod>`: los **eventos** del final dicen por qué no.
+3. `kubectl -n tracker logs <pod>` (con `--previous` si se ha reiniciado): qué dice la aplicación.
+4. `kubectl -n tracker get endpointslices`: ¿tiene destinos el Service?
+5. Ingress y Traefik.
+
+| Lo que se ve | Causa más probable |
+|---|---|
+| `Pending` | No cabe en ningún nodo, o el PVC no tiene disco |
+| `ErrImagePull` / `ImagePullBackOff` | La imagen no existe o no se puede descargar. En k3d, falta `k3d image import` |
+| `CreateContainerConfigError` | Falta el ConfigMap o el Secret, o una clave |
+| `CrashLoopBackOff` | El proceso arranca y se cae: mirar `logs --previous` |
+| `OOMKilled` | Ha superado el límite de memoria |
+| `Running` pero `0/1` | Falla la readiness |
+| Pods bien, pero no responde | Selector o `targetPort` del Service |
+| `Completed` en un Job | Todo bien |
+
+## 11. Confusiones frecuentes
+
+| Se confunde | La diferencia |
+|---|---|
+| **Reiniciar** y **reponer** | Reiniciar: el kubelet, mismo pod, sube `RESTARTS`. Reponer: el ReplicaSet, pod nuevo con otro nombre |
+| **Liveness** y **readiness** | La primera reinicia; la segunda quita del reparto |
+| **`requests`** y **`limits`** | Lo reservado para elegir nodo; el máximo mientras funciona |
+| **`port`** y **`targetPort`** | El del Service; el del contenedor |
+| **Service** e **Ingress** | El Service reparte entre pods; el Ingress lleva dominios y rutas HTTP hacia Services |
+| **Ingress** y **Traefik** | La regla; el programa que la cumple |
+| **ConfigMap** y **Secret** | Visible; sensible, aunque sin cifrar |
+| **Deployment** y **StatefulSet** | Pods intercambiables; pods con nombre y disco propios |
+| **Deployment** y **Job** | Debe seguir en marcha; debe terminar |
+| **PVC** y **copia de seguridad** | El PVC sobrevive al pod, pero no a su propio borrado |
+| **Namespace** y **clúster** | Una división lógica; una separación completa |
+
+## 12. Comandos para practicar
+
+```bash
+kubectl config current-context                       # ¿a qué clúster hablo?
+kubectl -n tracker get all                           # todo lo desplegado
+kubectl -n tracker get pods -w                       # ver los cambios en directo
+kubectl -n tracker describe deploy web               # réplicas, probes, recursos y eventos
+kubectl -n tracker logs deploy/web                   # registros de una de las webs
+kubectl -n tracker port-forward svc/web 8090:80      # abrir la web en http://localhost:8090
+kubectl -n tracker delete pod <nombre>               # borrar una web y ver cómo vuelve
+kubectl -n tracker scale deploy web --replicas=3     # escalar a mano
+kubectl apply -f k8s/web.yaml                        # volver a lo escrito en el fichero
+kubectl explain deployment.spec.replicas             # la documentación, en la terminal
+```
+
+`port-forward` es un túnel para probar: va siempre al mismo pod y se corta al cerrar la terminal. No sustituye al Ingress.
+
+**No ejecutar sin pensarlo:** `delete pvc`, `delete namespace` y `k3d cluster delete` borran los datos.
+
+## 13. Preguntas para comprobar que lo entiendo
+
+Responder en voz alta, sin mirar. Entre paréntesis, dónde está la respuesta.
+
+1. ¿Quién crea el pod nuevo cuando borro uno? ¿Y quién lo arranca? (3, 9)
+2. ¿Por qué `/livez` no comprueba PostgreSQL? (6.7, 9)
+3. Los pods están `1/1 Running` y la web no responde. ¿Qué miro primero? (9, 10)
+4. Cambio la contraseña del Secret y la web usa la antigua. ¿Por qué? (6.7)
+5. ¿Qué conseguiría con 3 réplicas de PostgreSQL? (6.5)
+6. ¿Por qué el Job sale `0/1` y no es un error? (6.6)
+7. ¿Puede un pod de `monitoring` hablar con la web? (6.2)
+8. ¿Qué se pierde al borrar el pod de PostgreSQL? ¿Y al borrar su PVC? (6.5, 9)
+9. ¿Por qué la web puede tener varias copias y PostgreSQL no? (6.5, 7)
+10. ¿Qué diferencia hay entre `restart` de Compose y el ReplicaSet? (2, 11)
