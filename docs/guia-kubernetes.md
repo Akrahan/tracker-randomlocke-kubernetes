@@ -2,7 +2,7 @@
 
 Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
 
-**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 3.2 (dev completo, desplegado con Helm).
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 3.3 (dev y pro a la vez, desplegados con Helm).
 
 1. [La idea en un minuto](#1-la-idea-en-un-minuto)
 2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
@@ -319,6 +319,37 @@ replicas: {{ .Values.web.replicas }}  web:
 
 `helm uninstall` borró la aplicación, pero **no los PVC**: al reinstalar, los datos seguían ahí.
 
+### 6.11 El entorno pro
+
+El mismo chart con otros valores:
+
+| | dev | pro |
+|---|---|---|
+| Nodos | 1 | 3 (1 server y 2 agents) |
+| Webs | 2 | 4 |
+| Redis | No | Sí |
+| Dirección | `app.dev.localhost:8080` | `app.pro.localhost:8081` |
+
+| Fichero | Qué añade |
+|---|---|
+| `clusters/pro.yaml` | 2 agents, otros puertos y `node-monitor-grace-period=20s`: da un nodo por perdido a los 20 s en vez de 50 |
+| `chart/values-pro.yaml` | Dominio, 4 réplicas y `redis.enabled: true` |
+| `chart/templates/redis.yaml` | Todo dentro de `{{- if .Values.redis.enabled }}`: en dev no se crea |
+| `chart/templates/pdb.yaml` | Como mucho, una web retirada a la vez en operaciones voluntarias |
+| `k8s/traefik-pro.yaml` | Un Traefik en cada nodo |
+
+**Redis es un Deployment sin disco**, no un StatefulSet: es una caché. Si se pierde, la web lee de PostgreSQL.
+
+**En `web.yaml`, para sobrevivir a la caída de un nodo:**
+
+| Línea | Para qué |
+|---|---|
+| `topologySpreadConstraints` | Reparte las webs entre nodos. Con `ScheduleAnyway` es una preferencia, no una obligación |
+| `tolerations` de 30 s | Kubernetes espera 5 minutos antes de sustituir los pods de un nodo perdido; aquí, 30 s |
+| `dnsConfig` | Si un DNS no contesta, prueba otro al segundo |
+
+**`nodeSelector` en PostgreSQL y MinIO:** su disco está dentro de un nodo concreto (`local-path`), así que no pueden irse a otro. Se fijan al server para que los agents se puedan perder sin afectar a los datos.
+
 ## 7. La aplicación: qué partes usa Kubernetes
 
 | Fichero en `app/` | Lo usa |
@@ -390,6 +421,32 @@ Se cambia `app: web` por `app: otra`:
 | Petición a `http://web` | Conexión rechazada |
 
 No hay ningún error en los pods ni en sus registros. **La pista está en la lista de destinos del Service.** Se arregla devolviendo al selector su valor. Helm lo haría con `helm upgrade ... --force-conflicts`: sin esa opción, avisa de que alguien ha cambiado el campo por fuera y no lo pisa.
+
+### Quito Redis (pro)
+
+`/status` pasa a `degraded`, pero responde `200`: las 4 webs siguen listas, con 0 reinicios. De 2573 peticiones, ningún fallo. Al volver Redis, `ok` otra vez. Por eso Redis **no** hace fallar la readiness: es prescindible, y PostgreSQL no.
+
+### Vacío un nodo para mantenimiento (`kubectl drain`)
+
+El nodo tenía 2 webs. Expulsó una y, con la segunda, respondió: `Cannot evict pod as it would violate the pod's disruption budget`. Esperó a que la primera tuviera sustituta y siguió. De 1567 peticiones, ningún fallo. **Eso es el PDB trabajando.**
+
+### Apago un nodo de golpe
+
+El PDB aquí no sirve: solo protege de operaciones voluntarias. Es la prueba que más enseñó:
+
+| | Peticiones | Fallos |
+|---|---|---|
+| Primer intento | 17110 | 17018: **caída total** |
+| Con Traefik y CoreDNS en todos los nodos, y reintentos | 6344 | 53 (0,8 %) |
+| Además, detección a los 20 s y DNS más rápido | 6368 | 24 (0,4 %) |
+
+**Por qué cayó todo la primera vez:** había 4 webs, pero **un solo Traefik y un solo CoreDNS**, los dos en el nodo apagado. Sin Traefik no hay entrada; sin DNS, las webs sanas no encontraban `db` y fallaban la readiness. **La alta disponibilidad es la de la pieza más débil del camino.**
+
+**Cronología del último intento:** a los 19 s, nodo en `NotReady` y sus webs fuera del reparto; hacia los 50 s, se crean las sustitutas; a los 59 s, otra vez 4 webs. Los fallos son del primer momento, antes de que Kubernetes se entere.
+
+**Al volver el nodo, se queda sin webs.** Kubernetes no mueve pods que ya funcionan; se reparten en el siguiente `kubectl rollout restart`.
+
+**Lo que sigue siendo un punto único de fallo:** el nodo server, con el plano de control, PostgreSQL y MinIO. En un sistema real habría 3 servers, PostgreSQL replicado y discos en red.
 
 ## 10. Cómo investigar un problema
 

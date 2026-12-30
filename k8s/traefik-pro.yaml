@@ -1,0 +1,19 @@
+# Ajusta el Traefik que trae k3s: uno por nodo, para que la entrada no dependa de ninguno
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    deployment:
+      kind: DaemonSet
+    updateStrategy:
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0
+    service:
+      spec:
+        externalTrafficPolicy: Local
+    additionalArguments:
+      - --serversTransport.forwardingTimeouts.dialTimeout=1s

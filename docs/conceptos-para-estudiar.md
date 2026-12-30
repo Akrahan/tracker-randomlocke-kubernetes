@@ -21,6 +21,8 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
   - [RollingUpdate y rollback](#rollingupdate-y-rollback)
 - **Alta disponibilidad**
   - [Vivo y listo: liveness y readiness](#vivo-y-listo-liveness-y-readiness)
+  - [PodDisruptionBudget (PDB)](#poddisruptionbudget-pdb)
+  - [Caída de un nodo](#caída-de-un-nodo)
 - **Red**
   - [Nodos y puertos en k3d](#nodos-y-puertos-en-k3d)
   - [Traefik (Ingress controller)](#traefik-ingress-controller)
@@ -264,6 +266,22 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
   - *Si PostgreSQL cae un minuto y la liveness usa `/status`, ¿qué pasa?* El kubelet reinicia todas las webs, aunque están sanas. Al arrancar siguen sin base de datos, así que se repite y acaban en `CrashLoopBackOff`. Como la espera entre reinicios crece, pueden seguir caídas un rato después de que PostgreSQL vuelva.
   - *¿Las probes se hacen con `/livez` y `/status`, o las gestiona Kubernetes?* Las dos cosas. La aplicación ofrece las rutas y el Deployment indica qué ruta usa cada probe (`livenessProbe`, `readinessProbe`), cada cuánto y cuántos fallos se permiten. A partir de ahí es automático: el kubelet hace las peticiones y actúa. Un código entre 200 y 399 es un acierto; cualquier otro, o no contestar a tiempo, es un fallo. Kubernetes no lee el JSON de la respuesta ni conoce las rutas por su nombre.
   - *¿Y si no se configura ninguna probe?* Kubernetes solo reinicia el contenedor si su proceso termina, y lo considera listo en cuanto arranca. Un proceso bloqueado seguiría en marcha y recibiendo peticiones.
+
+### PodDisruptionBudget (PDB)
+- **Qué es:** un límite de cuántos pods se pueden retirar a la vez en operaciones **voluntarias**: vaciar un nodo o actualizar el clúster.
+- **Para qué se usa:** que el mantenimiento no deje la aplicación sin copias.
+- **Qué no hace / con qué se confunde:** no protege de que un nodo se rompa, ni de `kubectl delete pod`, que no pregunta al PDB. No crea pods: solo hace esperar. No controla el RollingUpdate, que tiene su propio `maxUnavailable`.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/pdb.yaml`, con `maxUnavailable: 1`.
+- **Por qué así:** con `minAvailable` habría que cambiar el número en cada entorno.
+- **Pregunta de defensa:** ¿qué pasa si el PDB exige tantos pods como réplicas y vacío un nodo?
+
+### Caída de un nodo
+- **Qué es:** lo que hace Kubernetes cuando un nodo deja de dar señales: lo marca `NotReady`, quita sus pods de los Services y, pasado un plazo, crea sustitutos en otros nodos.
+- **Para qué se usa:** seguir dando servicio sin que nadie intervenga.
+- **Qué no hace / con qué se confunde:** no es inmediato: hay unos segundos en que se envían peticiones a pods que ya no existen. Los pods perdidos salen como `Terminating` hasta que el nodo vuelve. No sirve para un StatefulSet con disco local. Tampoco si la entrada (Traefik) o el DNS (CoreDNS) tienen una sola copia.
+- **Dónde y cómo se usa en mi proyecto:** `clusters/pro.yaml` (20 s para detectarlo), `chart/templates/web.yaml` (30 s para sustituir) y `k8s/traefik-pro.yaml` (un Traefik por nodo, con un **DaemonSet**: un pod en cada nodo).
+- **Por qué así:** con los plazos por defecto son unos 6 minutos. Plazos demasiado cortos moverían pods por un simple corte de red.
+- **Pregunta de defensa:** tengo 4 webs en 3 nodos, se cae uno y la web deja de responder. ¿Qué revisarías?
 
 ## Red
 

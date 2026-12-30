@@ -234,3 +234,13 @@
 - **Tropiezo:** los recursos creados antes con `kubectl` daban conflictos de propiedad con Helm 4. Se resolvió desinstalando y volviendo a instalar solo con Helm; los PVC se conservaron.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el chart, lo desplegó y lo probó, a petición mía.
 - **Commit:** `feat: add Helm chart with dev values` y `refactor: replace raw manifests with the Helm chart`
+
+### [Pasos 3.3 y 3.5: entorno pro y alta disponibilidad]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `clusters/pro.yaml`, `chart/values-pro.yaml`, `chart/templates/redis.yaml`, `chart/templates/pdb.yaml`, `chart/templates/web.yaml`, `chart/templates/ingress.yaml`, `k8s/traefik-pro.yaml`, `.env.pro.example`
+- **Comandos:** `k3d cluster create -c clusters/pro.yaml`, `kubectl apply -f k8s/traefik-pro.yaml`, `kubectl -n kube-system scale deploy coredns --replicas=3`, `helm upgrade --install tracker chart -n tracker -f chart/values-pro.yaml --wait`, `kubectl drain k3d-pro-agent-0`, `docker kill k3d-pro-agent-0`
+- **Justificación:** mismo chart que dev, con 4 webs repartidas en 3 nodos y Redis. La entrada y el DNS también se replican, porque sin ellos las réplicas de la web no sirven.
+- **Pruebas:** dev y pro a la vez, 54 y 55 tests superados (en dev se omite el de Redis). 40 peticiones, 10 a cada web. Sin Redis: `degraded`, 2573 peticiones sin fallos. `drain`: 1567 sin fallos, con el PDB haciendo esperar. Nodo apagado de golpe: 24 fallos de 6368 y 4 webs otra vez a los 59 s.
+- **Tropiezo:** en el primer apagón cayó todo, porque Traefik y CoreDNS tenían una sola copia y estaban en ese nodo.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió los ficheros, desplegó, provocó los fallos y corrigió la configuración, a petición mía.
+- **Commit:** `feat: add pro cluster with three nodes`, `feat: add pro values with Redis, four replicas and disruption budget` y `feat: run Traefik on every pro node to survive node failures`

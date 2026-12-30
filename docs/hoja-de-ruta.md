@@ -24,6 +24,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 - **Ingress (30 dic.):** `app.dev.localhost`; `/sprites` a MinIO y el resto a la web.
 - **Registro (30 dic.):** `ghcr.io`, que no necesita guardar un token.
 - **Helm (30 dic.):** chart propio en `chart/`, que sustituye a los YAML de `k8s/` (siguen en el historial). Los Secrets y los namespaces, fuera del chart. Los Jobs son *hooks*.
+- **pro (30 dic.):** 4 webs, Redis y PDB. Traefik y CoreDNS en los 3 nodos: con una sola copia, la caída de su nodo tiraba toda la web. PostgreSQL y MinIO, fijados al server. El HPA se queda en teoría.
 - **Modo de trabajo:** hasta el 2.5, tutor. Desde el 2.6, Claude escribe y prueba por bloques y yo hago los commits; el estudio se hace al final, con las guías.
 
 ## Propuestas (se confirman en su paso)
@@ -99,9 +100,9 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 - [x] **3.1 Chart propio.** Pasar los manifiestos a plantillas con `values-dev.yaml`; comparar el resultado con el YAML a mano.
 - [x] **3.2 Actualizar y volver atrás.** RollingUpdate, `maxSurge`, `maxUnavailable`, `helm upgrade` y `rollback` sin cortes.
-- [ ] **3.3 Clúster de pro.** `values-pro.yaml`: 4 réplicas, Redis, reparto entre nodos y PDB. dev y pro a la vez.
+- [x] **3.3 Clúster de pro.** `values-pro.yaml`: 4 réplicas, Redis, reparto entre nodos y PDB. dev y pro a la vez.
 - [ ] **3.4 Makefile y deploy simulado.** Un comando por operación; el pipeline imprime las instrucciones con la etiqueta de la imagen.
-- [ ] **3.5 Alta disponibilidad.** Caída de un pod, de un nodo y de Redis con peticiones en marcha. HPA: teoría y, si da tiempo, práctica.
+- [x] **3.5 Alta disponibilidad.** Caída de un pod, de un nodo y de Redis con peticiones en marcha. HPA: teoría y, si da tiempo, práctica.
 
 ### Fase 4 · Monitorización (9 y 10 ene.)
 
@@ -139,3 +140,6 @@ Se completa en cada fase.
 | Memoria de MinIO | `chart/templates/minio.yaml` → `limits` | `kubectl top pod minio-0` |
 | Dibujos de solo lectura sin contraseña | `scripts/sprites/subir_sprites.py` → `POLITICA` | Listar o borrar sin credenciales: `403` |
 | Solo entra lo que tiene regla | `chart/templates/ingress.yaml` → `host` y `path` | `localhost:8080` y `/minio/...`: `404` |
+| Webs retiradas a la vez en un mantenimiento | `chart/templates/pdb.yaml` → `maxUnavailable` | `kubectl drain` de un agent: espera a la sustituta |
+| Tiempo hasta dar un nodo por perdido y sustituir sus webs | `clusters/pro.yaml` → `grace-period`; `web.yaml` → `tolerationSeconds` | `docker kill k3d-pro-agent-0`: en 1 minuto, 4 webs otra vez |
+| Redis, solo en pro | `chart/values-pro.yaml` → `redis.enabled` | `kubectl get pods` en los dos entornos |
