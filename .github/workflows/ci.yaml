@@ -61,7 +61,8 @@ jobs:
             nombre=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tracker-${imagen%%:*}
             docker build -t "$nombre:$TAG" -t "$nombre:latest" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "${imagen#*:}"
-            docker push --all-tags "$nombre"
+            # ghcr.io puede rechazar la primera subida de una imagen nueva; la segunda ya funciona
+            docker push -q --all-tags "$nombre" || { sleep 15; docker push -q --all-tags "$nombre"; }
           done
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 

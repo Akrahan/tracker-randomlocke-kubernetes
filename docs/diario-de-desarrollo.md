@@ -264,3 +264,13 @@
 - **Tropiezo:** las ejecuciones estuvieron horas en cola y arrancaron solas; no se conoce la causa.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el workflow y revisó los resultados, a petición mía.
 - **Commit:** ya incluido en los anteriores.
+
+### [Paso 1.6: publicar las imágenes y deploy simulado]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `.github/workflows/ci.yaml`
+- **Comandos:** `git push` (lanza el workflow)
+- **Justificación:** cada versión de `main` que pasa los tests se publica en `ghcr.io` con la etiqueta de su commit. El deploy muestra las instrucciones, porque GitHub no puede entrar en los clústeres del PC.
+- **Pruebas:** el paso de publicación funciona en local contra un registro temporal. En GitHub, pendiente de verlo en verde con el reintento.
+- **Tropiezo:** la primera subida terminó en `denied` con todas las capas ya subidas. Es un comportamiento descrito por otros usuarios al estrenar una imagen, que GitHub no documenta. Se añadió un segundo intento.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el workflow y buscó la causa del fallo, a petición mía.
+- **Commit:** `ci: retry the image push when the registry rejects a new package`
