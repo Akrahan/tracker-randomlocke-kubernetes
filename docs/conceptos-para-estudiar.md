@@ -17,6 +17,8 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
   - [Deployment y ReplicaSet](#deployment-y-replicaset)
   - [Job](#job)
   - [Requests y limits](#requests-y-limits)
+  - [Helm: chart, valores y releases](#helm-chart-valores-y-releases)
+  - [RollingUpdate y rollback](#rollingupdate-y-rollback)
 - **Alta disponibilidad**
   - [Vivo y listo: liveness y readiness](#vivo-y-listo-liveness-y-readiness)
 - **Red**
@@ -205,7 +207,7 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
 - **Qué es:** el Deployment gestiona versiones de una aplicación sin estado; el ReplicaSet que crea mantiene el número de pods.
 - **Para qué se usa:** tener varias copias iguales, reponerlas y actualizarlas sin corte.
 - **Qué no hace / con qué se confunde:** no reparte tráfico (lo hace el Service) ni reinicia contenedores (lo hace el kubelet). No conserva nombre ni disco de cada pod: para eso está el StatefulSet.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/web.yaml`, 2 réplicas en dev. En `web-97c44d678-5tddj`: Deployment, ReplicaSet y pod.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/web.yaml`, 2 réplicas en dev. En `web-97c44d678-5tddj`: Deployment, ReplicaSet y pod.
 - **Por qué así:** la web guarda todo en PostgreSQL, así que cualquier copia sirve.
 - **Pregunta de defensa:** borro el ReplicaSet de la web. ¿Qué pasa?
 
@@ -213,7 +215,7 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
 - **Qué es:** un controlador para tareas que terminan. Reintenta hasta que acaban bien o se llega a `backoffLimit`.
 - **Para qué se usa:** migraciones, cargas de datos, copias. Con horario, CronJob.
 - **Qué no hace / con qué se confunde:** no se puede modificar una vez creado: hay que borrarlo y volver a crearlo. No obliga a nadie a esperar: la web puede arrancar antes de que termine. Su pod acaba en `Completed` y `0/1`, que es lo correcto.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/job-db.yaml` crea las tablas y carga los catálogos, con la misma imagen que la web y otro comando.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/job-db.yaml` crea las tablas y carga los catálogos, con la misma imagen que la web y otro comando.
 - **Por qué así:** se hace una vez, no una por réplica. Alternativa: un `initContainer`, que se ejecutaría en cada pod.
 - **Pregunta de defensa:** ¿por qué no sirve un Deployment para una tarea que termina?
 
@@ -224,6 +226,22 @@ Cada concepto por separado. Para ver cómo encajan con el código del proyecto, 
 - **Dónde y cómo se usa en mi proyecto:** la web usa unos 50 MiB, con 128 reservados y 256 de máximo; PostgreSQL, unos 20 MiB sin carga, con los mismos valores.
 - **Por qué así:** sin límite de CPU, para que pueda usar la que sobra; con límite de memoria, para que una fuga no afecte al resto.
 - **Pregunta de defensa:** un pod está en `Pending` por falta de memoria, pero el nodo usa solo el 30 %. ¿Cómo es posible?
+
+### Helm: chart, valores y releases
+- **Qué es:** un **chart** es un paquete de plantillas; los **valores** las rellenan; una **release** es una instalación con nombre, y cada cambio crea una **revisión**.
+- **Para qué se usa:** desplegar dev y pro con las mismas plantillas, y actualizar o volver atrás con un comando.
+- **Qué no hace / con qué se confunde:** no vigila el clúster ni repone pods: solo actúa cuando se ejecuta, como Terraform. No borra los PVC de un StatefulSet al desinstalar. Si alguien cambia un campo con `kubectl`, Helm 4 avisa del conflicto en vez de pisarlo.
+- **Dónde y cómo se usa en mi proyecto:** `chart/`, con `values.yaml` (común) y uno por entorno.
+- **Por qué así:** alternativas: YAML duplicado por entorno (se desincroniza) o **Kustomize**, que aplica parches sin plantillas, pero no guarda revisiones.
+- **Pregunta de defensa:** ¿qué gana cuando un valor está en `values.yaml`, en `values-dev.yaml` y en `--set`?
+
+### RollingUpdate y rollback
+- **Qué es:** la forma en que un Deployment cambia de versión: poco a poco. `maxSurge` es cuántos pods de más puede haber; `maxUnavailable`, cuántos de menos.
+- **Para qué se usa:** actualizar sin cortes. La otra estrategia, `Recreate`, para todo antes de arrancar lo nuevo.
+- **Qué no hace / con qué se confunde:** depende de la readiness: sin ella, un pod roto contaría como listo. Durante la actualización conviven las dos versiones, así que la base de datos debe servir para ambas. No vuelve atrás solo: si la versión nueva no arranca, se queda a medias hasta un `rollback`.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/web.yaml`, con `maxUnavailable: 0` y `maxSurge: 1`.
+- **Por qué así:** nunca hay menos webs de las pedidas, a cambio de hueco para un pod más.
+- **Pregunta de defensa:** la versión nueva no arranca y tengo `maxUnavailable: 0`. ¿Cuántas webs atienden?
 
 ## Alta disponibilidad
 
@@ -297,10 +315,12 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 - **Qué es:** un recurso con reglas HTTP: «este dominio y esta ruta van a este Service». El fichero `hosts` es la lista local de nombres e IP que el sistema consulta antes que el DNS.
 - **Para qué se usa:** una sola entrada para varias aplicaciones, y poder escribir `app.dev.localhost` sin comprar un dominio.
 - **Qué no hace / con qué se confunde:** `hosts` solo traduce el nombre a `127.0.0.1`; no sabe de puertos ni de rutas. Quien elige el Service es Traefik, leyendo el dominio que el navegador envía en la cabecera `Host`. Por eso `localhost:8080` da `404` aunque la IP y el puerto sean los mismos. El Ingress solo entiende HTTP: PostgreSQL no podría ir por él.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/ingress.yaml`. `/sprites` va a MinIO y todo lo demás a la web. Gana la ruta más larga que coincide, no la primera escrita.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/ingress.yaml`. `/sprites` va a MinIO y todo lo demás a la web. Gana la ruta más larga que coincide, no la primera escrita.
 - **Por qué así:** la web y los dibujos comparten dominio, así que el navegador no necesita permisos entre dominios (CORS). De MinIO solo se expone el bucket de dibujos.
 - **Límite conocido:** `/metrics` también se ve desde fuera. No contiene datos privados y el puerto solo escucha en el propio PC; en un servidor real se bloquearía.
 - **Pregunta de defensa:** el Ingress existe, pero Traefik responde `404`. ¿Qué comprobarías? ¿Y si responde `503`?
+- **Dudas resueltas:**
+  - *¿Qué hace el comando `Add-Content ...\etc\hosts`?* Añade dos líneas al final del fichero `hosts` de Windows, sin borrar lo que había. Cada una dice «este nombre es mi propio PC» (`127.0.0.1`). En PowerShell, `` `n `` es un salto de línea. Pide administrador porque el fichero es del sistema: un programa malicioso podría usarlo para desviar una web a otra dirección.
 
 ## Almacenamiento
 
@@ -318,7 +338,7 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
   - **No replica los datos.** Con `replicas: 2` habría dos PostgreSQL independientes y con datos distintos. La replicación la hace la propia base de datos o un *operator*.
   - No conserva la IP: el pod repuesto tiene otra. Lo estable es el nombre.
   - No es una copia de seguridad.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/postgres.yaml`, StatefulSet `db` de 1 réplica.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/postgres.yaml`, StatefulSet `db` de 1 réplica.
 - **Por qué así:** 1 réplica porque no hay replicación configurada: PostgreSQL es un punto único de fallo, asumido. La web se conecta a través de un Service normal (ClusterIP), cuya IP no cambia. Con uno *headless* (`clusterIP: None`), el DNS da directamente la IP del pod y, al reponerlo, se sigue recibiendo la antigua unos segundos.
 - **Cuándo hace falta un Service *headless*:** cuando hay que hablar con una réplica concreta (`db-0.db`), por ejemplo la principal de una base de datos replicada.
 - **Pregunta de defensa:** ¿qué pasaría si subo PostgreSQL a 3 réplicas?
@@ -346,7 +366,7 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 | Borrar el PVC | **Se pierden** (`reclaimPolicy: Delete`) |
 | Borrar el namespace o el clúster | **Se pierden** |
 
-- **Dónde y cómo se usa en mi proyecto:** `volumeClaimTemplates` de `k8s/postgres.yaml` crea el PVC `datos-db-0`.
+- **Dónde y cómo se usa en mi proyecto:** `volumeClaimTemplates` de `chart/templates/postgres.yaml` crea el PVC `datos-db-0`.
 - **Por qué así:** el disco se crea solo al pedirlo (aprovisionamiento dinámico), sin definir PV a mano.
 - **Pregunta de defensa:** un PVC se queda en `Pending`. ¿Qué mirarías?
 
@@ -360,7 +380,7 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
 | Lo comparten varios pods | Con `ReadWriteOnce`, solo en un nodo | Sí, sin límite |
 
 - **Qué no hace / con qué se confunde:** MinIO **no sustituye** al PVC: guarda sus objetos en uno. No es una base de datos ni una caché.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/minio.yaml` y `k8s/job-sprites.yaml`. El Job crea el bucket `sprites` y sube 2050 dibujos. La ruta `/sprites/25.png` es «bucket/clave», así que el Ingress la podrá enviar a MinIO sin cambiarla.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/minio.yaml` y `chart/templates/job-sprites.yaml`. El Job crea el bucket `sprites` y sube 2050 dibujos. La ruta `/sprites/25.png` es «bucket/clave», así que el Ingress la podrá enviar a MinIO sin cambiarla.
 - **Por qué así:** el bucket permite **leer** un dibujo sin contraseña, pero no listar, subir ni borrar. Las credenciales van en su propio Secret, que la web no recibe porque no lo necesita (mínimo privilegio). La imagen es la de Chainguard, fijada por huella (`@sha256:`), que siempre es exactamente la misma.
 - **Pregunta de defensa:** ¿por qué los dibujos no van dentro de la imagen de la web?
 
@@ -393,7 +413,7 @@ Hay una tercera, la **startup**: mientras no pasa, las otras dos no empiezan. Da
   - En etcd se guarda sin cifrar, salvo que se active el cifrado en reposo.
   - Cambiarlos **no reinicia los pods**: las variables de entorno se leen al arrancar el contenedor. Hace falta `kubectl rollout restart`.
   - Solo los pueden usar los pods de su mismo namespace.
-- **Dónde y cómo se usa en mi proyecto:** `k8s/configmap.yaml` (`web-config`) y el Secret `credenciales-db`, creado desde `.env.dev`, que no se sube a Git. En Git va la plantilla `.env.dev.example`.
+- **Dónde y cómo se usa en mi proyecto:** `chart/templates/configmap.yaml` (`web-config`) y el Secret `credenciales-db`, creado desde `.env.dev`, que no se sube a Git. En Git va la plantilla `.env.dev.example`.
 - **Por qué así:** es sencillo y no deja contraseñas en el repositorio. Alternativas: Sealed Secrets (se sube cifrado) o External Secrets (se leen de un gestor externo), más propias de un equipo o de la nube. Subir el Secret en YAML no vale: base64 equivale a publicarlo.
 - **Detalle de YAML:** los valores de un ConfigMap son texto. `"false"` necesita comillas; sin ellas es un booleano y la API lo rechaza.
 - **Pregunta de defensa:** cambio la contraseña en el Secret y la web sigue usando la antigua. ¿Por qué?

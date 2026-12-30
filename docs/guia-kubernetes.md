@@ -2,7 +2,7 @@
 
 Cuenta de principio a fin lo que hay montado, por qué, y qué hace cada línea. Para repasar un concepto suelto está `conceptos-para-estudiar.md`; esta guía es para entender cómo encaja todo.
 
-**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 2.6 (dev completo, con entrada desde el navegador).
+**Cómo estudiarla:** lee un apartado, abre el fichero que nombra y ejecuta los comandos. Llega hasta el paso 3.2 (dev completo, desplegado con Helm).
 
 1. [La idea en un minuto](#1-la-idea-en-un-minuto)
 2. [Qué problema resuelve Kubernetes](#2-qué-problema-resuelve-kubernetes)
@@ -51,7 +51,7 @@ En la Práctica 2, Terraform creaba los contenedores **cuando yo lo ejecutaba**.
 | **kubelet** (uno por nodo) | Arranca los contenedores y ejecuta las probes | El operario |
 | **kube-proxy** (uno por nodo) | Hace que la IP de un Service lleve a un pod | El cartel que desvía |
 
-**Lo que pasa con `kubectl apply -f k8s/web.yaml`:**
+**Lo que pasa con `helm upgrade tracker chart -n tracker -f chart/values-dev.yaml`:**
 
 1. `kubectl` envía el fichero al **API server**, que lo valida y lo guarda.
 2. El **controller-manager** ve un Deployment nuevo y crea un ReplicaSet; después ve que faltan 2 pods y los crea. Aún no tienen nodo.
@@ -109,7 +109,7 @@ El `status` (lo que hay de verdad) lo escribe Kubernetes, no yo. ConfigMap y Sec
 
 ### Las etiquetas: el pegamento
 
-Los recursos **no se conocen por su nombre**, sino por etiquetas (*labels*). En `k8s/web.yaml`, `app: web` aparece tres veces:
+Los recursos **no se conocen por su nombre**, sino por etiquetas (*labels*). En `chart/templates/web.yaml`, `app: web` aparece tres veces:
 
 | Dónde | Qué dice |
 |---|---|
@@ -137,7 +137,7 @@ Lo lee **k3d**, no Kubernetes: no se usa con `kubectl apply`.
 
 Crea `tracker` y `monitoring`. Un namespace separa nombres, permisos y borrado. **No aísla la red**: un pod de `monitoring` puede hablar con `web.tracker`. Hará falta para que Prometheus lea las métricas.
 
-### 6.3 `k8s/configmap.yaml`: la configuración visible
+### 6.3 `chart/templates/configmap.yaml`: la configuración visible
 
 ```yaml
 data:
@@ -161,7 +161,7 @@ kubectl -n tracker create secret generic credenciales-db --from-env-file=.env.de
 - `.env.dev` no se sube a Git; se sube la plantilla `.env.dev.example`.
 - **Un Secret no está cifrado.** Va en base64, que se deshace con un comando. Lo que aporta es tener las contraseñas separadas y poder limitar quién las lee.
 
-### 6.5 `k8s/postgres.yaml`: la base de datos
+### 6.5 `chart/templates/postgres.yaml`: la base de datos
 
 **StatefulSet y no Deployment** porque el pod tiene que recuperar siempre el mismo nombre (`db-0`) y el mismo disco.
 
@@ -177,7 +177,7 @@ kubectl -n tracker create secret generic credenciales-db --from-env-file=.env.de
 
 **Límite conocido:** hay una sola réplica, así que PostgreSQL es un **punto único de fallo**. Subir a 3 no lo arregla: serían tres bases de datos independientes, porque el StatefulSet no copia los datos entre ellas.
 
-### 6.6 `k8s/job-db.yaml`: preparar la base de datos
+### 6.6 `chart/templates/job-db.yaml`: preparar la base de datos
 
 Un **Job** ejecuta una tarea **que termina**. Un Deployment la volvería a arrancar una y otra vez, porque espera que sus pods sigan en marcha.
 
@@ -191,7 +191,7 @@ Un **Job** ejecuta una tarea **que termina**. Un Deployment la volvería a arran
 - El pod queda en `Completed`, `0/1`. **Es lo correcto**, no un error.
 - El contenido de un Job no se puede modificar. Para repetirlo: `kubectl -n tracker delete job preparar-db` y otro `apply`. Es seguro: si los datos ya existen, los actualiza.
 
-### 6.7 `k8s/web.yaml`: la web
+### 6.7 `chart/templates/web.yaml`: la web
 
 **El Service:**
 
@@ -236,7 +236,7 @@ La web usa unos 50 MiB; tiene 128 reservados y un máximo de 256.
 
 **Deployment → ReplicaSet → pod.** El nombre `web-97c44d678-5tddj` lo cuenta: `web` es el Deployment, `97c44d678` el ReplicaSet y `5tddj` el pod. El ReplicaSet mantiene el número; el Deployment crea un ReplicaSet nuevo en cada versión, y así puede volver al anterior.
 
-### 6.8 `k8s/minio.yaml` y `k8s/job-sprites.yaml`: los dibujos
+### 6.8 `chart/templates/minio.yaml` y `chart/templates/job-sprites.yaml`: los dibujos
 
 MinIO guarda ficheros y los sirve por HTTP, con la misma API que Amazon S3. Contiene los 2050 dibujos, para que no vayan dentro de la imagen de la web.
 
@@ -258,7 +258,7 @@ Es la misma estructura que PostgreSQL (Service, StatefulSet y PVC). Lo distinto:
 
 **Comprobado, sin contraseña:** ver un dibujo, `200`; uno que no existe, `404`; listar o borrar, `403`. Tras borrar `minio-0`, los dibujos siguen ahí. Como PostgreSQL, tiene una sola réplica: es otro punto único de fallo, aunque sin él la web funciona, solo que sin dibujos.
 
-### 6.9 `k8s/ingress.yaml`: la puerta de entrada
+### 6.9 `chart/templates/ingress.yaml`: la puerta de entrada
 
 ```yaml
 spec:
@@ -276,6 +276,48 @@ spec:
 - **`pathType: Prefix`** coincide con esa ruta y las que cuelgan de ella. Si coinciden dos, gana la más larga.
 - **`/sprites/25.png` es «bucket/clave» en MinIO**, así que la ruta no hay que reescribirla.
 - **El Ingress va en el mismo namespace que sus Services**: no puede apuntar a otro.
+
+### 6.10 El chart de Helm: `chart/`
+
+Los ficheros anteriores son **plantillas**. Lo que cambia entre entornos está entre llaves dobles y sale de otro fichero:
+
+```yaml
+# chart/templates/web.yaml            # chart/values-dev.yaml
+replicas: {{ .Values.web.replicas }}  web:
+                                        replicas: 2
+```
+
+| Fichero | Qué contiene |
+|---|---|
+| `chart/Chart.yaml` | Nombre y versión del chart |
+| `chart/values.yaml` | Valores comunes: imágenes, discos y recursos |
+| `chart/values-dev.yaml` | Solo lo propio de dev: dominio, réplicas y sin Redis. Pisa a los comunes |
+| `chart/templates/` | Las plantillas |
+
+**Qué hace `helm upgrade --install`:** une las plantillas con los valores, envía el resultado a la API y guarda una **revisión** numerada. `rollback` vuelve a una anterior. Para ver el YAML final sin desplegar nada: `helm template tracker chart -f chart/values-dev.yaml`.
+
+**Lo que se añadió al pasar a Helm:**
+
+| Línea | Para qué |
+|---|---|
+| `maxUnavailable: 0`, `maxSurge: 1` | Al actualizar, crea un pod nuevo y no quita uno viejo hasta que el nuevo está listo |
+| `preStop` → `sleep: 5` | El pod que se va sigue atendiendo 5 s, mientras dejan de enviarle peticiones |
+| `checksum/config` | Si cambia el ConfigMap, cambia la plantilla del pod y las webs se renuevan solas. **No cubre el Secret**, que se crea fuera del chart |
+| `helm.sh/hook` en los Jobs | Los ejecuta en su momento: la base de datos, tras instalar y **antes** de actualizar; los dibujos, después |
+| `hook-delete-policy: before-hook-creation` | Borra el Job anterior, porque un Job no se puede modificar |
+
+**Los Secrets y los namespaces no están en el chart.** Las contraseñas quedarían guardadas en los valores de cada revisión.
+
+**Comprobado con peticiones sin parar:**
+
+| Acción | Peticiones | Fallos |
+|---|---|---|
+| Actualizar a otra versión | 2762 | 0 |
+| Desplegar una imagen que no existe | 1449 | 0: falla el Job previo y la web ni se toca |
+| Lo mismo, saltándose el Job (`--no-hooks`) | 1655 | 0: el pod nuevo queda en `ErrImagePull` y los 2 viejos siguen |
+| `helm rollback` | 226 | 0 |
+
+`helm uninstall` borró la aplicación, pero **no los PVC**: al reinstalar, los datos seguían ahí.
 
 ## 7. La aplicación: qué partes usa Kubernetes
 
@@ -347,7 +389,7 @@ Se cambia `app: web` por `app: otra`:
 | EndpointSlice | `<unset>`: vacío |
 | Petición a `http://web` | Conexión rechazada |
 
-No hay ningún error en los pods ni en sus registros. **La pista está en la lista de destinos del Service.** Se arregla con otro `kubectl apply -f k8s/web.yaml`, que devuelve el estado escrito en el fichero.
+No hay ningún error en los pods ni en sus registros. **La pista está en la lista de destinos del Service.** Se arregla devolviendo al selector su valor. Helm lo haría con `helm upgrade ... --force-conflicts`: sin esa opción, avisa de que alguien ha cambiado el campo por fuera y no lo pisa.
 
 ## 10. Cómo investigar un problema
 
@@ -384,6 +426,7 @@ De fuera hacia dentro, siempre en este orden:
 | **Deployment** y **StatefulSet** | Pods intercambiables; pods con nombre y disco propios |
 | **Deployment** y **Job** | Debe seguir en marcha; debe terminar |
 | **PVC** y **copia de seguridad** | El PVC sobrevive al pod, pero no a su propio borrado |
+| **`helm rollback`** y **restaurar datos** | Vuelve a los manifiestos anteriores; la base de datos no retrocede |
 | **Namespace** y **clúster** | Una división lógica; una separación completa |
 
 ## 12. Comandos para practicar
@@ -397,7 +440,7 @@ kubectl -n tracker logs deploy/web                   # registros de una de las w
 kubectl -n tracker port-forward svc/web 8090:80      # abrir la web en http://localhost:8090
 kubectl -n tracker delete pod <nombre>               # borrar una web y ver cómo vuelve
 kubectl -n tracker scale deploy web --replicas=3     # escalar a mano
-kubectl apply -f k8s/web.yaml                        # volver a lo escrito en el fichero
+helm upgrade tracker chart -n tracker -f chart/values-dev.yaml                        # volver a lo escrito en el fichero
 kubectl explain deployment.spec.replicas             # la documentación, en la terminal
 ```
 

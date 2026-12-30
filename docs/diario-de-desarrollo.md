@@ -224,3 +224,13 @@
 - **Pruebas:** web, salud y dibujos, `200`; `localhost:8080` sin dominio, `404`; listar el bucket, `403`. Tests desde fuera del clúster: 54 superados y 1 omitido (Redis). En el navegador, una partida de prueba con dos capturas mostró sus dibujos; después se borró.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el manifiesto, lo aplicó y lo probó, a petición mía.
 - **Commit:** `feat: expose web and sprites through Traefik ingress`
+
+### [Pasos 3.1 y 3.2: chart de Helm, actualizar y volver atrás]
+- **Fecha:** 30 dic. 2026
+- **Archivos:** `chart/` (nuevo); se retiran los YAML de `k8s/`, salvo `namespaces.yaml`
+- **Comandos:** `helm lint chart -f chart/values-dev.yaml`, `helm template ... | kubectl diff -f -`, `helm upgrade --install tracker chart -n tracker -f chart/values-dev.yaml --wait`, `helm rollback tracker 2 --wait`, `helm uninstall tracker`
+- **Justificación:** una sola plantilla para dev y pro, con las diferencias en ficheros de valores. Actualización sin quitar ninguna web hasta que la nueva esté lista.
+- **Pruebas:** el chart genera lo mismo que los YAML, salvo las mejoras añadidas (estrategia, `preStop` y resumen del ConfigMap). Con peticiones continuas: actualizar, 2762 respondidas; imagen inexistente, 1449 y 1655; `rollback`, 226. Ningún fallo. Tras desinstalar y reinstalar, los datos y los dibujos seguían.
+- **Tropiezo:** los recursos creados antes con `kubectl` daban conflictos de propiedad con Helm 4. Se resolvió desinstalando y volviendo a instalar solo con Helm; los PVC se conservaron.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.6); escribió el chart, lo desplegó y lo probó, a petición mía.
+- **Commit:** `feat: add Helm chart with dev values` y `refactor: replace raw manifests with the Helm chart`
